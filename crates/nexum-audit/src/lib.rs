@@ -315,6 +315,35 @@ impl AuditLog for SqliteAudit {
     }
 }
 
+/// In-memory audit sink for tests, simulations and embedded runtimes.
+#[derive(Debug, Default)]
+pub struct MemoryAudit {
+    events: Mutex<Vec<AuditEvent>>,
+}
+
+impl MemoryAudit {
+    pub fn new() -> Self {
+        Self::default()
+    }
+}
+
+impl AuditLog for MemoryAudit {
+    fn append(&self, record: AuditRecord) -> Result<AuditEvent, AuditError> {
+        let mut events = self.events.lock().map_err(|_| AuditError::Poisoned)?;
+        let event = AuditEvent::chain(record, events.last())?;
+        events.push(event.clone());
+        Ok(event)
+    }
+
+    fn read_all(&self) -> Result<Vec<AuditEvent>, AuditError> {
+        Ok(self
+            .events
+            .lock()
+            .map_err(|_| AuditError::Poisoned)?
+            .clone())
+    }
+}
+
 /// Open the configured sink.
 pub fn open(provider: &str, path: &Path) -> Result<Box<dyn AuditLog>, AuditError> {
     match provider {
