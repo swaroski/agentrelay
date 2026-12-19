@@ -12,7 +12,7 @@ cargo test --workspace
 ./examples/cross-company/demo.sh
 ```
 
-MSRV is Rust 1.87.
+MSRV is Rust 1.89.
 
 ## Guidelines
 

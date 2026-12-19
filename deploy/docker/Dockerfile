@@ -1,5 +1,5 @@
 # Build:  docker build -f deploy/docker/Dockerfile -t nexum .
-FROM rust:1.87-bookworm AS build
+FROM rust:1.89-bookworm AS build
 WORKDIR /src
 COPY . .
 RUN cargo build --release --locked -p nexum
