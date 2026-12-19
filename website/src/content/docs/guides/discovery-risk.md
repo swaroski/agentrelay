@@ -1,12 +1,12 @@
 ---
 title: Discovery and risk
-description: Find agents Nexum doesn't manage, and explainable findings about your trust and policy.
+description: Find agents AgentRelay doesn't manage, and explainable findings about your trust and policy.
 ---
 
 ## Discover A2A agents
 
 ```bash
-nexum discover a2a https://sales.abc.example https://10.0.0.7:9000/.well-known/agent-card.json
+agentrelay discover a2a https://sales.abc.example https://10.0.0.7:9000/.well-known/agent-card.json
 ```
 
 ```text
@@ -18,7 +18,7 @@ Shadow pricing bot  (unknown provider)
   skills:    pricing.read
   auth:      -
   managed:   no
-  ! unmanaged: no registered Nexum identity serves this endpoint
+  ! unmanaged: no registered AgentRelay identity serves this endpoint
   ! declares no authentication scheme
   ! endpoint without TLS
 ```
@@ -27,22 +27,22 @@ Discovery is **passive**: it fetches Agent Cards (A2A v1.0
 `supportedInterfaces`, or v0.3 `url`) and compares their endpoints with the
 local registry. It never registers, modifies or calls the agents. `--json` for
 inventories. Kubernetes and MCP discovery are on the
-[roadmap](/nexum/project/roadmap/).
+[roadmap](/agentrelay/project/roadmap/).
 
 ## Risk scan
 
 ```bash
-nexum risk scan            # --days 7 --json
+agentrelay risk scan            # --days 7 --json
 ```
 
 ```text
-NEXUM RISK SCAN  abc.com  (audit: last 7 days)
+AGENTRELAY RISK SCAN  abc.com  (audit: last 7 days)
 
 HIGH 1   MEDIUM 1   LOW 0
 
 HIGH    activity.security_events       spiffe://xyz.com/agents/inventory-checker
         privilege_escalation_attempt ×1
-        fix: Inspect with `nexum audit search --agent …` and `nexum trace inspect`; revoke if compromised.
+        fix: Inspect with `agentrelay audit search --agent …` and `agentrelay trace inspect`; revoke if compromised.
 
 MEDIUM  trust.wildcard                 abc.com
         own organization may exercise *
@@ -63,4 +63,4 @@ on any HIGH finding, so it can run in CI.
 | `policy.unbounded_delegation` | LOW | no `delegation.allowed` or `max_depth` |
 | `policy.any_organization` | LOW | a policy applies to `organization: "*"` |
 | `agent.no_owner` | LOW | an active agent has no owner |
-| `activity.security_events` | HIGH / MEDIUM | recent [security events](/nexum/guides/observability/#security-events) per agent |
+| `activity.security_events` | HIGH / MEDIUM | recent [security events](/agentrelay/guides/observability/#security-events) per agent |

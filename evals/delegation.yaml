@@ -1,5 +1,5 @@
 # Delegation may only narrow: authority(child) ⊆ authority(parent).
-apiVersion: nexum.dev/v1alpha1
+apiVersion: agentrelay.dev/v1alpha1
 kind: EvalSuite
 category: delegation
 org: partner.example

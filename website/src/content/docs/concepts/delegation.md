@@ -5,7 +5,7 @@ description: Grants that only narrow, and per-request proofs that make them usel
 
 ## Grants
 
-A grant is a compact JWS (`typ: nexum-grant+jwt`, `alg: EdDSA` only). A root
+A grant is a compact JWS (`typ: agentrelay-grant+jwt`, `alg: EdDSA` only). A root
 grant is signed by an organization's key and names an agent (`sub`), the human
 it acts for (`act.sub`), the gateways that may accept it (`aud`), its
 capabilities (`cap`), resources (`res`), and how much of that it may pass on
@@ -31,7 +31,7 @@ A parent never hands its own grant and key to a child; it mints a new,
 narrower grant bound to the child's key.
 
 ```bash
-nexum grants delegate --parent root.jwt --key procurement.key.json \
+agentrelay grants delegate --parent root.jwt --key procurement.key.json \
   --sub spiffe://xyz.com/agents/inventory-checker \
   --holder inventory-checker.key.json --cap inventory.read --ttl 300 --out child.jwt
 ```
@@ -39,7 +39,7 @@ nexum grants delegate --parent root.jwt --key procurement.key.json \
 ## Proof of possession
 
 Grants are not bearer tokens. Every request also carries a proof
-(`Nexum-Proof`) signed by the leaf holder's key, binding:
+(`AgentRelay-Proof`) signed by the leaf holder's key, binding:
 
 - this gateway (`aud`),
 - the leaf grant (`gh`),
@@ -50,5 +50,5 @@ So a stolen grant is useless without the private key (`NX-2002`), a captured
 request cannot be replayed (`NX-2004`) or re-targeted, and an intermediary
 cannot change the body, such as the MCP tool name or the amount (`NX-2005`).
 
-Clients: `nexum call`, the [Python client](/nexum/guides/python/), or
-`nexum_grant::create_proof` in Rust.
+Clients: `agentrelay call`, the [Python client](/agentrelay/guides/python/), or
+`agentrelay_grant::create_proof` in Rust.

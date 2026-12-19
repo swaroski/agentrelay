@@ -1,13 +1,13 @@
-"""LangGraph agent whose tools are gated by a Nexum gateway.
+"""LangGraph agent whose tools are gated by a AgentRelay gateway.
 
-The model decides *what it wants to do*; Nexum decides *whether it may*.
+The model decides *what it wants to do*; AgentRelay decides *whether it may*.
 Each tool asks the gateway before acting, so a prompt-injected or confused
 model cannot exceed the authority in its delegation grant.
 
     pip install langgraph langchain-core cryptography
-    export NEXUM_GATEWAY=http://127.0.0.1:8088
-    export NEXUM_GRANTS=root.jwt            # comma-separated, root first
-    export NEXUM_KEY=procurement.key.json
+    export AGENTRELAY_GATEWAY=http://127.0.0.1:8088
+    export AGENTRELAY_GRANTS=root.jwt            # comma-separated, root first
+    export AGENTRELAY_KEY=procurement.key.json
     python agent.py
 
 Plug `tools` into any LangGraph graph, e.g. `create_react_agent(model, tools)`.
@@ -21,12 +21,12 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "python"))
 from langchain_core.tools import tool  # noqa: E402
 from langgraph.prebuilt import ToolNode  # noqa: E402
 
-from nexum_client import NexumClient  # noqa: E402
+from agentrelay_client import AgentRelayClient  # noqa: E402
 
-nexum = NexumClient(
-    os.environ.get("NEXUM_GATEWAY", "http://127.0.0.1:8080"),
-    os.environ["NEXUM_GRANTS"].split(","),
-    os.environ["NEXUM_KEY"],
+agentrelay = AgentRelayClient(
+    os.environ.get("AGENTRELAY_GATEWAY", "http://127.0.0.1:8080"),
+    os.environ["AGENTRELAY_GRANTS"].split(","),
+    os.environ["AGENTRELAY_KEY"],
 )
 
 
@@ -35,7 +35,7 @@ class NotAuthorized(Exception):
 
 
 def require(action: str, resource: str, value: int | None = None) -> None:
-    d = nexum.authorize(action, resource, value)
+    d = agentrelay.authorize(action, resource, value)
     if d.outcome == "REQUIRE_APPROVAL":
         raise NotAuthorized(f"needs human approval {d.approval_id}: {d.message}")
     if not d.allowed:

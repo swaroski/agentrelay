@@ -1,6 +1,6 @@
 # Threat Model
 
-Scope: the Nexum enforcement gateway, its grant/proof formats, its local
+Scope: the AgentRelay enforcement gateway, its grant/proof formats, its local
 state and audit log, and the CLI, as of `v1alpha1`. Status: **experimental;
 not yet independently reviewed.**
 
@@ -63,13 +63,13 @@ exercise a mitigation are referenced as `file::test`.
 ### 4. Malicious MCP server
 * **Impact:** credential theft, data exfiltration via responses, tool-name
   spoofing.
-* **Mitigation:** Nexum credentials and `Authorization` headers are never
+* **Mitigation:** AgentRelay credentials and `Authorization` headers are never
   forwarded upstream; only `content-type`, `accept`, `mcp-*`, `a2a-*` are.
   Tool calls are authorized per tool by name → capability; unmapped tools get
   a derived capability that default-deny blocks. Bodies with duplicate JSON
   keys are rejected, so the gateway and the server cannot disagree about
   which tool or method a message names (parser differential). (`cross_company.rs::mcp_tool_calls_are_enforced_and_forwarded`)
-* **Residual:** Nexum does not inspect or sanitize response content; a
+* **Residual:** AgentRelay does not inspect or sanitize response content; a
   malicious server can still return prompt-injection payloads to the agent
   (see 18).
 
@@ -85,7 +85,7 @@ exercise a mitigation are referenced as `file::test`.
   relationship and policy. All three are default-deny. Wildcards cannot widen
   (`inventory.read` does not cover `inventory.*`).
   (`capability.rs` property tests, `chain.rs::child_escalates_privileges`)
-* **Residual:** overly broad grants (`*`) or policies. `nexum policies test`
+* **Residual:** overly broad grants (`*`) or policies. `agentrelay policies test`
   helps review.
 
 ### 7. Confused deputy
@@ -174,7 +174,7 @@ exercise a mitigation are referenced as `file::test`.
 
 ### 17. Compromised signing keys
 * **Impact:** forged root grants (issuer key) or delegations (holder key).
-* **Mitigation:** revoke the `kid`/thumbprint (`nexum trust revoke-key`);
+* **Mitigation:** revoke the `kid`/thumbprint (`agentrelay trust revoke-key`);
   remove the key from the trust store; rotate. Short grant lifetimes. KMS/HSM custody recommended.
 * **Residual:** until revoked, everything within the domain's allow list is
   forgeable. The receiving org's allow list and policy still bound it.
@@ -200,7 +200,7 @@ exercise a mitigation are referenced as `file::test`.
 * **Impact:** unintended allow.
 * **Mitigation:** default deny; deny-overrides; unknown fields rejected;
   impossible conditions rejected; value conditions never match a missing
-  value; `nexum policies validate|test`. Policy can only narrow what the chain
+  value; `agentrelay policies validate|test`. Policy can only narrow what the chain
   and trust already permit.
 * **Residual:** a syntactically valid but wrong policy. Review and test
   policies like code.
@@ -208,7 +208,7 @@ exercise a mitigation are referenced as `file::test`.
 ### 21. Audit tampering
 * **Impact:** loss of accountability.
 * **Mitigation:** hash chain detects modification, deletion and reordering
-  (`nexum audit verify`); stored events must be byte-identical to their
+  (`agentrelay audit verify`); stored events must be byte-identical to their
   canonical encoding, so injected fields are detected too; audit write failure denies the request.
 * **Residual:** an attacker with write access can rewrite the entire chain
   from some point on. Ship events to an external append-only store
@@ -220,7 +220,7 @@ exercise a mitigation are referenced as `file::test`.
   the gateway (network policy, mTLS, or the resource itself verifying
   decisions). The decision API mode relies on the caller honoring the
   decision; the MCP/A2A proxy modes enforce inline.
-* **Residual:** Nexum cannot enforce what it is not in the path of.
+* **Residual:** AgentRelay cannot enforce what it is not in the path of.
 
 ### 23. Denial of service
 * **Impact:** availability.
@@ -242,7 +242,7 @@ exercise a mitigation are referenced as `file::test`.
 
 ## Platform components
 
-Threats introduced by Nexum Eval, authority tracing, the docs site and the
+Threats introduced by AgentRelay Eval, authority tracing, the docs site and the
 planned console. None of these components is on the request path. Design:
 [docs/PLATFORM.md](docs/PLATFORM.md).
 
@@ -274,7 +274,7 @@ planned console. None of these components is on the request path. Design:
 * **Impact:** an attacker sets `traceparent` so its requests appear in someone
   else's trace, misleading an investigation.
 * **Mitigation:** the trace id is recorded as caller-asserted, never affects a
-  decision, and `nexum trace inspect` labels it as such. Each hop's own
+  decision, and `agentrelay trace inspect` labels it as such. Each hop's own
   identity, chain and decision come from the verified audit event.
 * **Residual:** until the proof binds the trace id (planned `tid` claim),
   trace membership is a hint, not evidence.
@@ -295,8 +295,8 @@ planned console. None of these components is on the request path. Design:
   control surface.
 * **Mitigation:** the docs site is static and has no runtime role; the CLI's
   "Learn more" links point at the project's own GitHub Pages site. The Action
-  builds Nexum from the pinned action ref with `--locked`, uses no secrets and
-  needs only `contents: read`; pin it to a commit SHA. `nexum console` refuses
+  builds AgentRelay from the pinned action ref with `--locked`, uses no secrets and
+  needs only `contents: read`; pin it to a commit SHA. `agentrelay console` refuses
   non-loopback binds, requires a per-session bearer token (custom header, no
   CORS, so cross-site requests can't carry it), rejects unexpected `Host`
   headers (DNS rebinding), sets a strict CSP and frame denial, renders all
@@ -316,7 +316,7 @@ planned console. None of these components is on the request path. Design:
   `DENY NX-5002`.
 * **Residual:** OPA is trusted for everything after trust. Run it as a sidecar
   on loopback, protect its policy bundle like `policy.yaml`, and test it with
-  `nexum eval run`.
+  `agentrelay eval run`.
 
 ### 31. Administrative events, simulation and the playground
 * **Impact:** a misleading audit timeline; a simulation that understates the

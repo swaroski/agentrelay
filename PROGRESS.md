@@ -7,14 +7,14 @@ Last updated: 2026-12-19.
 ### Existing platform (v0.1)
 
 The existing workspace was verified with `cargo test --workspace` before
-changes. Its crates were kept intact: `nexum-core`, `nexum-grant`,
-`nexum-policy`, `nexum-audit`, `nexum-gateway`, `nexum-sim`,
-`nexum-playground`, and `nexum-cli`.
+changes. Its crates were kept intact: `agentrelay-core`, `agentrelay-grant`,
+`agentrelay-policy`, `agentrelay-audit`, `agentrelay-gateway`, `agentrelay-sim`,
+`agentrelay-playground`, and `agentrelay-cli`.
 
-One addition to `nexum-audit`: `MemoryAudit`, an in-memory `AuditLog` sink that
+One addition to `agentrelay-audit`: `MemoryAudit`, an in-memory `AuditLog` sink that
 uses the same hash chaining as the file and SQLite sinks.
 
-### Runtime slice (`crates/nexum-runtime`)
+### Runtime slice (`crates/agentrelay-runtime`)
 
 - Declarative `SwarmSpec` YAML with strict unknown-field rejection, requirement
   validation, limits and learning configuration.
@@ -26,7 +26,7 @@ uses the same hash chaining as the file and SQLite sinks.
 - Signed delegation: the runtime issues an EdDSA root grant from the
   configured organization key, signs attenuated child grants with the parent
   holder key, and creates holder-of-key proofs over each action. Verification
-  uses `nexum-grant::Verifier` against the trust store and revocation list,
+  uses `agentrelay-grant::Verifier` against the trust store and revocation list,
   then delegated authority, trust acceptance and policy are checked. Audit
   records include the verified grant chain ids.
 - Policy check for `agent.spawn` on the swarm agent namespace and policy check
@@ -83,9 +83,62 @@ uses the same hash chaining as the file and SQLite sinks.
 - Policy reload: `Runtime::set_policy` replaces the policy set used by the
   next authorization check, including for agents already running.
 
+- Trajectory export: `TrajectoryExport` / `ExportPolicy` produce a sanitized
+  view of a finished task for collaborative training datasets. Defaults omit
+  inputs, grants, holder keys and private instructions; classification
+  ceilings filter findings and messages; quality checks reject failed tasks,
+  unsupported findings, repetitive operation loops and excessive messaging
+  overhead.
+- CI maintenance: MSRV raised to Rust 1.89 for patched `rusqlite` /
+  `libsqlite3-sys`, `ed25519-dalek` 3 / `curve25519-dalek` 5.1, Docker builder
+  updated to `rust:1.89-bookworm`, audit job granted `checks: write`, and
+  unmaintained `chrono` warning time-boxed in `deny.toml`.
+
+- Federation A2A: outbound A2A v1.0 JSON-RPC `SendMessage` adapter for
+  external entries advertising `a2a`, extraction of the signed artifact from
+  response message or task artifact parts, and A2A Agent Card import with
+  caller-pinned provider domain and verification key.
+- HTTP API (`agentrelay_runtime::server`): `POST /v1/tasks`, `GET /v1/tasks/{id}`
+  and `GET /healthz`, optional constant-time bearer token check, host-provided
+  `RuntimeConfig`, in-memory outcome storage.
+
+- Evaluation baseline: `Topology::Single` lets the coordinator execute every
+  requirement without spawning, enabling matched-task, matched-budget
+  comparisons; `evaluation::{summarize, compare}` reports outcome parity and
+  deltas for cost, failed calls, messages and spawned agents.
+
+- External discovery persistence: A2A Agent Card fetch under the federation
+  egress allowlist, and a SQLite `ExternalRegistry` for saving, listing,
+  removing and reloading imported external capability offers.
+
+- Repair pipeline (`repair`): repair proposal lifecycle, isolated detached git
+  worktree validation, protected-path rejection before test execution,
+  configurable test command with timeout and bounded output excerpt, approval
+  gates, explicit auto-deploy policy and rollback.
+- Harness optimization (`harness`): `HarnessVariant` overrides the planner
+  system prompt and capability descriptions; `HarnessCase` defines held-out
+  cases with expected capabilities; `evaluate_candidate` scores plans for
+  missing or ungranted capabilities and requirement cost with a no-regression
+  gate; candidates move Proposed, Validating, Approved or Rejected, Deployed,
+  RolledBack.
+- Trajectory datasets: `PrivacyTransform` pseudonymizes agent IDs and redacts
+  configured terms; `split_dataset` makes a deterministic train/held-out
+  split; `write_dataset` writes JSONL atomically and `read_dataset` reloads it.
+- Curriculum generation (`curriculum`): `generate_curriculum` groups failed
+  episodes of one tenant by objective and capability set, sums failures and
+  ranks practice items by total failures; passed episodes and other tenants
+  are excluded.
+- Training adapter (`trajectory`): `to_training_samples` converts exports into
+  provider-neutral chat samples whose assistant message summarizes findings
+  and operations; `write_training_jsonl` / `read_training_jsonl` use an
+  OpenAI-compatible chat JSONL format.
+- Persistent HTTP outcomes: `OutcomeStore` saves finished task outcomes in
+  SQLite and `ServerConfig.outcomes` makes `GET /v1/tasks/{id}` survive a
+  server restart.
+
 ### Tests
 
-`cargo test -p nexum-runtime`: 16 integration tests passed.
+`cargo test -p agentrelay-runtime`: 27 integration tests passed.
 
 | Test | Result |
 |---|---|
@@ -105,6 +158,17 @@ uses the same hash chaining as the file and SQLite sinks.
 | `contribution_metrics_attribute_cost_findings_and_messages` | passed |
 | `memory_lifecycle_validates_retires_and_purges` | passed |
 | `policy_reload_applies_to_running_agents_immediately` | passed |
+| `trajectory_export_filters_training_data` | passed |
+| `a2a_external_agent_round_trip_verifies_signed_artifact` | passed |
+| `http_api_runs_tasks_behind_bearer_auth` | passed |
+| `single_agent_and_swarm_compare_under_matched_budgets` | passed |
+| `agent_card_fetch_import_and_registry_persistence` | passed |
+| `repair_pipeline_validates_in_worktree_and_gates_promotion` | passed |
+| `harness_candidates_are_evaluated_on_held_out_cases_and_gated` | passed |
+| `trajectory_dataset_writes_splits_and_redacts` | passed |
+| `curriculum_groups_failed_episodes_per_tenant` | passed |
+| `training_adapter_emits_chat_jsonl` | passed |
+| `http_outcomes_persist_across_server_restart` | passed |
 
 ## Known limitations
 
@@ -112,6 +176,9 @@ uses the same hash chaining as the file and SQLite sinks.
   server, not a live model provider. Discovery and provider selection remain
   deterministic; there is no per-agent cognitive loop that reacts to messages
   beyond the fixed phase machine.
+- Trajectory datasets are JSONL files with a deterministic input-order split,
+  term-based redaction and a chat JSONL adapter; there are no adapters for
+  framework-specific training pipelines.
 - The runtime holds holder private keys in process and serializes them in
   checkpoints so runs can resume. Production should move keys to a KMS or a
   per-agent process.
@@ -120,15 +187,24 @@ uses the same hash chaining as the file and SQLite sinks.
 - Memory retrieval is token overlap based. No embeddings, decay, contradiction
   resolution or temporal validity. Deletion covers one entry or a whole
   tenant; selective cleanup of derived training data is future work.
-- Validation cases are supplied by configuration. There is no curriculum
-  generator or harness optimizer.
-- Federation covers HTTP JSON endpoints with signed responses. A2A JSON-RPC
-  Agent Card import, external registry persistence, negotiation contracts,
-  cancellation and revocation propagation are not implemented. External
-  capability entries are not serialized in checkpoints.
-- Code mode, software repair, collaborative training and distributed storage
-  are not implemented.
-- The runtime has no HTTP API or CLI command yet. It is a library with tests.
+- Procedure validation cases are supplied by configuration. Harness
+  optimization compares one candidate variant against a baseline on
+  caller-supplied held-out cases; there is no search algorithm, curriculum
+  generator or statistical confidence check.
+- Federation covers HTTP JSON and outbound A2A JSON-RPC with signed responses,
+  Agent Card fetch/import and SQLite registry persistence. Multi-agent crawling,
+  negotiation contracts, task cancellation and revocation propagation are not
+  implemented. External capability entries are not serialized in runtime
+  checkpoints; load them from `ExternalRegistry`.
+- Repair validation covers patch application, protected paths and one test
+  command. Diagnostic/repair agents, test generation, static analysis,
+  merge/PR integration and OS-level sandboxing are not implemented; promotion
+  records a decision only.
+- Code mode, collaborative training adapters and distributed storage are not
+  implemented.
+- The HTTP API runs tasks synchronously and stores outcomes in memory or an
+  optional SQLite store; there is no async job queue, and there is no runtime
+  CLI or console view yet.
 
 ## Remaining work
 
@@ -138,17 +214,20 @@ uses the same hash chaining as the file and SQLite sinks.
 3. Peer mode extensions: independent verification agents, contribution
    scoring, communication-cost measurement, competing teams, hierarchical and
    emergent topologies, decentralized spawning requests.
-4. Full A2A JSON-RPC adapter, external discovery registry, delegation
-   contracts and revocation propagation for federation.
-5. Diagnostic and repair pipeline with sandboxed worktrees and regression
-   gates.
-6. Harness optimization candidates, including prompt and tool-description
-   variants, evaluated on held-out cases.
-7. Trajectory export and external training adapters.
-8. HTTP API, CLI surface and console views driven by exported state and audit.
+4. Multi-agent discovery crawler, delegation contracts, cancellation and
+   revocation propagation for federation.
+5. Diagnostic and repair agents, test generation, OS sandboxing, merge/PR
+   integration and deployment/rollback execution for the repair pipeline.
+6. Harness search algorithms, candidate pools, shadow/canary evaluation and
+   model-backed harness candidates beyond static prompt and description
+   overrides.
+7. Curriculum-driven task scheduling and framework-specific training
+   adapters.
+8. Runtime CLI, async HTTP jobs, SDK clients and console views driven by
+   exported state and audit.
 9. Remaining acceptance tests from the program brief: federation, permanent
-   repair, held-out harness optimization, live LangGraph adoption, and
-   matched-budget single-agent versus swarm cost comparison.
+   repair, live LangGraph adoption, and matched-budget single-agent versus
+   swarm cost comparison.
 
 ## Technical debt
 

@@ -4,7 +4,7 @@ description: The built-in, deliberately small policy engine.
 ---
 
 ```yaml
-apiVersion: nexum.dev/v1alpha1
+apiVersion: agentrelay.dev/v1alpha1
 kind: Policy
 id: abc-supplier-v1
 subjects:
@@ -45,19 +45,19 @@ Unknown fields fail validation, so a typo can't silently widen access.
 ## Testing before you deploy
 
 ```bash
-nexum policies validate
-nexum policies test --agent spiffe://xyz.com/agents/procurement \
+agentrelay policies validate
+agentrelay policies test --agent spiffe://xyz.com/agents/procurement \
   --action quote.create --resource supplier://abc/quote/new --value 250000
 ```
 
-For attack-style regression tests in CI, use [`nexum eval run`](/nexum/guides/evals/).
+For attack-style regression tests in CI, use [`agentrelay eval run`](/agentrelay/guides/evals/).
 To see what a change would have done to real traffic, replay the audit log with
-[`nexum policies simulate`](/nexum/guides/evals/#policy-simulation).
+[`agentrelay policies simulate`](/agentrelay/guides/evals/#policy-simulation).
 
 ## External engines
 
-[OPA](/nexum/guides/opa/) can replace the built-in engine (`policy.provider:
+[OPA](/agentrelay/guides/opa/) can replace the built-in engine (`policy.provider:
 opa`). Like the built-in engine it runs after chain authority and trust, so it
 can only narrow them, and any OPA failure is `DENY NX-5002`. Cedar, Cerbos and
-SpiceDB are on the [roadmap](/nexum/project/roadmap/), behind the same
+SpiceDB are on the [roadmap](/agentrelay/project/roadmap/), behind the same
 `PolicyDecisionPoint` trait.

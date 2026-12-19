@@ -1,11 +1,11 @@
 # Supplier ABC's policy for XYZ's agents, in Rego. Equivalent to
 # examples/cross-company/abc-policy.yaml.
 #
-# Nexum asks OPA only after the delegation chain, proof, chain authority and
+# AgentRelay asks OPA only after the delegation chain, proof, chain authority and
 # trust checks passed, so this policy can only narrow what they allow.
-# `input` is Nexum's AuthorizationRequest: subject, actor, organization,
+# `input` is AgentRelay's AuthorizationRequest: subject, actor, organization,
 # action, resource, purpose, delegation_chain, authority, context.value, ...
-package nexum.authz
+package agentrelay.authz
 
 import rego.v1
 

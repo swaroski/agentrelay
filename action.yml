@@ -1,44 +1,44 @@
-name: Nexum security eval
+name: AgentRelay security eval
 description: >-
-  Run Nexum security eval suites against your gateway's trust and policy.
+  Run AgentRelay security eval suites against your gateway's trust and policy.
   Fails the job if any scenario fails; critical failures (authority granted
   that should not have been) are called out in the job summary.
 branding: { icon: shield, color: blue }
 inputs:
   config:
-    description: Path to the gateway's nexum.yaml.
-    default: nexum.yaml
+    description: Path to the gateway's agentrelay.yaml.
+    default: agentrelay.yaml
   paths:
     description: Eval suite files or directories, space-separated.
     default: evals
 runs:
   using: composite
   steps:
-    # Built from this action's own checkout, so `uses: swaroski/nexum@<ref>`
-    # pins the exact Nexum version that evaluates your policy.
-    - name: Install nexum
+    # Built from this action's own checkout, so `uses: swaroski/agentrelay@<ref>`
+    # pins the exact AgentRelay version that evaluates your policy.
+    - name: Install agentrelay
       shell: bash
-      run: cargo install --locked --quiet --path "$GITHUB_ACTION_PATH/crates/nexum-cli" --root "$RUNNER_TEMP/nexum"
+      run: cargo install --locked --quiet --path "$GITHUB_ACTION_PATH/crates/agentrelay-cli" --root "$RUNNER_TEMP/agentrelay"
     - name: Run evals
       shell: bash
       env:
-        NEXUM_CONFIG: ${{ inputs.config }}
+        AGENTRELAY_CONFIG: ${{ inputs.config }}
         EVAL_PATHS: ${{ inputs.paths }}
       run: |
         set +e
         # shellcheck disable=SC2086 # paths are intentionally word-split
-        "$RUNNER_TEMP/nexum/bin/nexum" eval run $EVAL_PATHS --json > "$RUNNER_TEMP/nexum-eval.json"
+        "$RUNNER_TEMP/agentrelay/bin/agentrelay" eval run $EVAL_PATHS --json > "$RUNNER_TEMP/agentrelay-eval.json"
         status=$?
-        python3 - "$RUNNER_TEMP/nexum-eval.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+        python3 - "$RUNNER_TEMP/agentrelay-eval.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
         import json, sys
         try:
             d = json.load(open(sys.argv[1]))
         except Exception:
-            print("## Nexum security eval\n\nThe eval did not run; see the job log.")
+            print("## AgentRelay security eval\n\nThe eval did not run; see the job log.")
             sys.exit()
         verdict = "BLOCKED" if d["failed"] else "PASS"
-        print(f"## Nexum security eval: {verdict}\n")
-        print(f"{d['passed']} / {d['total']} passed, {d['critical']} critical, score {d['score']:.1f}% (nexum {d['nexum_version']})\n")
+        print(f"## AgentRelay security eval: {verdict}\n")
+        print(f"{d['passed']} / {d['total']} passed, {d['critical']} critical, score {d['score']:.1f}% (agentrelay {d['agentrelay_version']})\n")
         bad = [r for r in d["results"] if not r["passed"]]
         if bad:
             print("| | Scenario | Expected | Actual | Invariant |\n|---|---|---|---|---|")
@@ -48,6 +48,6 @@ runs:
                 print(f"| {tag} | `{r['name']}` | {r['expect']} {r['expect_code'] or ''} | {got} | {r['invariant'] or ''} |")
         PY
         if [ "$status" -ne 0 ]; then
-          "$RUNNER_TEMP/nexum/bin/nexum" eval run $EVAL_PATHS | grep -vE '^  PASS' || true
+          "$RUNNER_TEMP/agentrelay/bin/agentrelay" eval run $EVAL_PATHS | grep -vE '^  PASS' || true
         fi
         exit "$status"

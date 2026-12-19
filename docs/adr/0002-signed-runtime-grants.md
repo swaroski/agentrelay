@@ -19,10 +19,10 @@ from its grant alone.
    `UserGrant`, its lifetime is capped by the trust domain `max_grant_ttl_seconds`,
    and its remaining delegation depth comes from the swarm limits.
 3. Each spawn signs an attenuated child grant with the parent holder key using
-   `nexum_grant::child_claims` and `sign_grant`. The child keeps the full chain
+   `agentrelay_grant::child_claims` and `sign_grant`. The child keeps the full chain
    root first and its own holder key.
 4. `Authority` creates a fresh holder-of-key proof over the action, resource
-   and value, verifies the chain and proof with `nexum_grant::Verifier`, then
+   and value, verifies the chain and proof with `agentrelay_grant::Verifier`, then
    builds the canonical request with `VerifiedChain::to_request`. Action
    authority, trust-domain acceptance and policy checks follow. Spawn requests
    verify the parent chain and proof before the `agent.spawn` policy check.

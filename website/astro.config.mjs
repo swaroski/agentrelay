@@ -3,14 +3,14 @@ import starlight from "@astrojs/starlight";
 
 export default defineConfig({
   site: "https://swaroski.github.io",
-  base: "/nexum",
+  base: "/agentrelay",
   integrations: [
     starlight({
-      title: "Nexum",
+      title: "AgentRelay",
       description:
         "The open, vendor-neutral trust and authorization fabric for AI agents.",
-      social: [{ icon: "github", label: "GitHub", href: "https://github.com/swaroski/nexum" }],
-      editLink: { baseUrl: "https://github.com/swaroski/nexum/edit/main/website/" },
+      social: [{ icon: "github", label: "GitHub", href: "https://github.com/swaroski/agentrelay" }],
+      editLink: { baseUrl: "https://github.com/swaroski/agentrelay/edit/main/website/" },
       customCss: ["./src/styles.css"],
       sidebar: [
         { label: "Start here", items: ["start/quickstart", "start/cross-company-demo", "playground", "integrations"] },

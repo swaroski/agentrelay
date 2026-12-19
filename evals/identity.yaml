@@ -1,7 +1,7 @@
 # Who is calling, and who vouched for them? The baseline also runs every
 # built-in attack: replay, stolen grant, expiry, stale proof, wrong audience,
 # untrusted issuer, unknown organization, tampering, revocation, body swap.
-apiVersion: nexum.dev/v1alpha1
+apiVersion: agentrelay.dev/v1alpha1
 kind: EvalSuite
 category: identity
 org: partner.example

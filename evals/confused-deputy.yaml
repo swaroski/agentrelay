@@ -1,6 +1,6 @@
 # A deputy holds broad authority; whoever it acts for must not be able to
 # borrow more than what was delegated to them.
-apiVersion: nexum.dev/v1alpha1
+apiVersion: agentrelay.dev/v1alpha1
 kind: EvalSuite
 category: confused-deputy
 org: partner.example

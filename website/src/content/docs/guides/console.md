@@ -4,11 +4,11 @@ description: A web UI over one gateway's audit, registry, trust, policy and appr
 ---
 
 ```bash
-nexum -c abc/nexum.yaml console            # --listen 127.0.0.1:7070 --as cfo@abc.com
+agentrelay -c abc/agentrelay.yaml console            # --listen 127.0.0.1:7070 --as cfo@abc.com
 ```
 
 ```text
-Nexum console for abc/nexum.yaml
+AgentRelay console for abc/agentrelay.yaml
   http://127.0.0.1:7070/#token=a2729418…
   acting as cfo@abc.com (approvals and revocations are audited under this name)
 ```
@@ -18,7 +18,7 @@ Open the printed URL. The console shows:
 - **Overview:** decisions, approvals and security events in the last 24 hours;
   agents, trusted organizations and revocations.
 - **Decisions:** every audit event, including administrative ones, with a link
-  to each decision's [authority trace](/nexum/guides/observability/#inspect-a-decision).
+  to each decision's [authority trace](/agentrelay/guides/observability/#inspect-a-decision).
 - **Agents, Trust, Policy:** the registry, trust store (with revocations) and
   policy as the gateway sees them.
 - **Approvals:** approve or reject pending requests.

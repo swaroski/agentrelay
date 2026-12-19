@@ -1,5 +1,5 @@
 # Supplier ABC's policy for requests arriving from XYZ Corporation's agents.
-apiVersion: nexum.dev/v1alpha1
+apiVersion: agentrelay.dev/v1alpha1
 kind: Policy
 id: abc-supplier-v1
 subjects:

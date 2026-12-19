@@ -1,6 +1,6 @@
 // Pulls docs that live in the repository into the site, so there is one
 // source of truth: ARCHITECTURE/THREAT_MODEL/ROADMAP, example guides,
-// diagrams, and the reason-code table generated from nexum-core.
+// diagrams, and the reason-code table generated from agentrelay-core.
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const site = dirname(dirname(fileURLToPath(import.meta.url)));
 const repo = dirname(site);
 const docs = join(site, "src/content/docs");
-const blob = "https://github.com/swaroski/nexum/blob/main";
+const blob = "https://github.com/swaroski/agentrelay/blob/main";
 
 function page(out, title, body) {
   mkdirSync(dirname(join(docs, out)), { recursive: true });
@@ -37,10 +37,10 @@ page("guides/python.md", "Python client", adapt("examples/python/README.md"));
 page("guides/opa.md", "OPA (Rego) policies", adapt("examples/opa/README.md"));
 
 // Reason codes, from the source of truth: meaning, pipeline stage and
-// security event are parsed from nexum-core; why/fix come from
+// security event are parsed from agentrelay-core; why/fix come from
 // src/reason-guide.mjs.
 import guide, { rationale } from "../src/reason-guide.mjs";
-const model = readFileSync(join(repo, "crates/nexum-core/src/model.rs"), "utf8");
+const model = readFileSync(join(repo, "crates/agentrelay-core/src/model.rs"), "utf8");
 const fnBody = (name) => {
   const at = model.indexOf(`pub fn ${name}(self)`);
   if (at < 0) throw new Error(`ReasonCode::${name} not found`);
@@ -76,14 +76,14 @@ let table = `Every decision carries a stable \`NX-xxxx\` code. Codes are never r
 Every code except \`NX-4001\`, \`NX-4002\` and \`NX-4003\` is a DENY. Each code
 links to a page with causes and fixes; the CLI prints the same link.
 
-The **security event** column is the stable name Nexum emits (span attribute
-\`nexum.security_event\`, metric \`nexum_security_events_total{event=…}\`)
+The **security event** column is the stable name AgentRelay emits (span attribute
+\`agentrelay.security_event\`, metric \`agentrelay_security_events_total{event=…}\`)
 for denials worth alerting on.\n`;
 for (const [g, title] of Object.entries(groups)) {
   table += `\n## ${title}\n\n| Code | Name | Meaning | Security event |\n|---|---|---|---|\n`;
   for (const [name, code] of Object.entries(codes).filter(([, c]) => c[3] === g)) {
     const ev = events[name] ? `\`${events[name]}\`` : "";
-    table += `| [\`${code}\`](/nexum/${slug(code)}/) | \`${snake(name)}\` | ${texts[name] ?? ""} | ${ev} |\n`;
+    table += `| [\`${code}\`](/agentrelay/${slug(code)}/) | \`${snake(name)}\` | ${texts[name] ?? ""} | ${ev} |\n`;
   }
 }
 page("reference/reason-codes.md", "Reason codes", table);
@@ -109,48 +109,48 @@ ${g.why}
 
 ${g.fix}
 
-## Why Nexum checks this
+## Why AgentRelay checks this
 
 ${rationale[stage]}
 
 ## Investigate
 
 \`\`\`bash
-nexum audit search --decision ${outcomeOf(code)}
-nexum trace inspect <request-id>     # which check decided, and the delegation path
+agentrelay audit search --decision ${outcomeOf(code)}
+agentrelay trace inspect <request-id>     # which check decided, and the delegation path
 \`\`\`
 
-See all [reason codes](/nexum/reference/reason-codes/).
+See all [reason codes](/agentrelay/reference/reason-codes/).
 `,
   );
 }
 
 // CLI reference from the binary's own --help, when one is available
-// (NEXUM_BIN, or a local cargo build). Otherwise keep the committed page.
-const bin = process.env.NEXUM_BIN ?? join(repo, "target/debug/nexum");
+// (AGENTRELAY_BIN, or a local cargo build). Otherwise keep the committed page.
+const bin = process.env.AGENTRELAY_BIN ?? join(repo, "target/debug/agentrelay");
 if (existsSync(bin)) {
   const help = (...a) => execFileSync(bin, [...a, "--help"], { encoding: "utf8" }).trim();
   const top = help();
   const cmds = [...top.split("Commands:")[1].split("Options:")[0].matchAll(/^  (\S+)/gm)]
     .map((m) => m[1])
     .filter((c) => c !== "help");
-  let md = "Generated from `nexum --help`. Every command accepts `-c/--config` (env `NEXUM_CONFIG`, default `nexum.yaml`).\n\n```text\n" + top + "\n```\n";
+  let md = "Generated from `agentrelay --help`. Every command accepts `-c/--config` (env `AGENTRELAY_CONFIG`, default `agentrelay.yaml`).\n\n```text\n" + top + "\n```\n";
   for (const c of cmds) {
     const sub = help(c);
-    md += `\n## nexum ${c}\n\n\`\`\`text\n${sub}\n\`\`\`\n`;
+    md += `\n## agentrelay ${c}\n\n\`\`\`text\n${sub}\n\`\`\`\n`;
     const subs = sub.includes("Commands:")
       ? [...sub.split("Commands:")[1].split("Options:")[0].matchAll(/^  (\S+)/gm)].map((m) => m[1]).filter((x) => x !== "help")
       : [];
-    for (const s of subs) md += `\n### nexum ${c} ${s}\n\n\`\`\`text\n${help(c, s)}\n\`\`\`\n`;
+    for (const s of subs) md += `\n### agentrelay ${c} ${s}\n\n\`\`\`text\n${help(c, s)}\n\`\`\`\n`;
   }
   page("reference/cli.md", "CLI", md);
 }
 
 // Playground wasm, if built (CI builds it; locally:
-// cargo build --profile wasm --target wasm32-unknown-unknown -p nexum-playground).
-const wasm = join(repo, "target/wasm32-unknown-unknown/wasm/nexum_playground.wasm");
+// cargo build --profile wasm --target wasm32-unknown-unknown -p agentrelay-playground).
+const wasm = join(repo, "target/wasm32-unknown-unknown/wasm/agentrelay_playground.wasm");
 mkdirSync(join(site, "public/playground"), { recursive: true });
-if (existsSync(wasm)) copyFileSync(wasm, join(site, "public/playground/nexum.wasm"));
+if (existsSync(wasm)) copyFileSync(wasm, join(site, "public/playground/agentrelay.wasm"));
 else console.warn("playground wasm not built; /playground will show a load error");
 
 const diagrams = join(repo, "docs/diagrams");

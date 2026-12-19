@@ -23,7 +23,7 @@ jobs:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       # The playground's wasm build of the decision pipeline.
-      - run: cargo build --locked --profile wasm --target wasm32-unknown-unknown -p nexum-playground
+      - run: cargo build --locked --profile wasm --target wasm32-unknown-unknown -p agentrelay-playground
       - uses: actions/setup-node@v4
         with:
           node-version: 24

@@ -1,11 +1,11 @@
-# Nexum Platform Plan
+# AgentRelay Platform Plan
 
 > Status: **proposal**, November 2026. Phases 1–3 (docs site, authority
-> tracing, Nexum Eval), the OPA part of phase 5, the local console (6) and A2A
+> tracing, AgentRelay Eval), the OPA part of phase 5, the local console (6) and A2A
 > discovery (part of 7) are implemented in this repository; the rest is
 > design only. Major pieces graduate to numbered RFCs before implementation.
 
-Nexum grows from an enforcement runtime into four products built on one trust
+AgentRelay grows from an enforcement runtime into four products built on one trust
 model, **without** moving anything into the request path that isn't needed to
 answer:
 
@@ -26,17 +26,17 @@ The Runtime never depends on Console or Hub. A Console outage never means
 
 | Area | Where | Notes |
 |---|---|---|
-| Canonical model, reason codes, pipeline stages | `nexum-core` | protocol-, model-, cloud-neutral |
-| Grants, attenuation, proofs, trust store | `nexum-grant` | Ed25519 only, holder-of-key |
-| Built-in PDP behind `PolicyDecisionPoint` | `nexum-policy` | deny-overrides, default deny |
-| Hash-chained audit behind `AuditLog` | `nexum-audit` | SQLite, JSONL |
-| Gateway: decision API, MCP/A2A proxies, approvals, revocation, metrics | `nexum-gateway` | fail closed |
-| Authority tracing: `nexum.authorize` spans, OTLP export, `traceparent` correlation, `nexum trace inspect` | `nexum-gateway`, `nexum-cli` | Phase 2 |
-| Nexum Eval: DSL, sandbox runner, 12 built-in attacks, official suite (`evals/`), GitHub Action (`action.yml`) | `nexum-gateway::eval`, `evals/` | Phase 3 |
-| Docs site with generated reason-code, error and CLI reference; wasm playground | `website/`, `nexum-sim`, `nexum-playground` | Phase 1 |
-| Administrative audit events, `policies simulate`, eval baselines | `nexum-cli`, `nexum-gateway::simulate` | Phase 3 |
-| OPA policy provider | `nexum-gateway::opa` | Phase 5 |
-| Local console, `risk scan`, `discover a2a` | `nexum-cli`, `nexum-gateway::{risk,discover}` | Phases 6–7 |
+| Canonical model, reason codes, pipeline stages | `agentrelay-core` | protocol-, model-, cloud-neutral |
+| Grants, attenuation, proofs, trust store | `agentrelay-grant` | Ed25519 only, holder-of-key |
+| Built-in PDP behind `PolicyDecisionPoint` | `agentrelay-policy` | deny-overrides, default deny |
+| Hash-chained audit behind `AuditLog` | `agentrelay-audit` | SQLite, JSONL |
+| Gateway: decision API, MCP/A2A proxies, approvals, revocation, metrics | `agentrelay-gateway` | fail closed |
+| Authority tracing: `agentrelay.authorize` spans, OTLP export, `traceparent` correlation, `agentrelay trace inspect` | `agentrelay-gateway`, `agentrelay-cli` | Phase 2 |
+| AgentRelay Eval: DSL, sandbox runner, 12 built-in attacks, official suite (`evals/`), GitHub Action (`action.yml`) | `agentrelay-gateway::eval`, `evals/` | Phase 3 |
+| Docs site with generated reason-code, error and CLI reference; wasm playground | `website/`, `agentrelay-sim`, `agentrelay-playground` | Phase 1 |
+| Administrative audit events, `policies simulate`, eval baselines | `agentrelay-cli`, `agentrelay-gateway::simulate` | Phase 3 |
+| OPA policy provider | `agentrelay-gateway::opa` | Phase 5 |
+| Local console, `risk scan`, `discover a2a` | `agentrelay-cli`, `agentrelay-gateway::{risk,discover}` | Phases 6–7 |
 
 ## 2. Abstractions that stay untouched
 
@@ -51,7 +51,7 @@ New products **consume** these. They are not modified to suit a product.
   enter *behind* `VerifiedChain`, not beside it.
 - **Pipeline order** in `Authorizer::decide`: chain → proof → request →
   authority → trust → policy → approval → audit. `ReasonCode::stage()` and
-  `nexum trace inspect` rely on it.
+  `agentrelay trace inspect` rely on it.
 - **`PolicyDecisionPoint`, `AuditLog`, `ProtocolAdapter`, `RevocationList`**
   traits: extension points for OPA/Cedar, SIEM sinks, new protocols.
 - **Reason codes**: stable once released, never reused.
@@ -66,9 +66,9 @@ Done (backward compatible):
 | Change | Why |
 |---|---|
 | `AuditRecord.{trace_id, chain, value, purpose}`, optional and omitted when empty, so earlier events keep their canonical form and verify | authority traces; policy simulation needs `value` and `purpose` |
-| `ReasonCode::stage()`, `nexum_core::Stage` | derive per-check results from one code |
+| `ReasonCode::stage()`, `agentrelay_core::Stage` | derive per-check results from one code |
 | `ReasonCode::security_event()` | stable alertable event names |
-| `EvalSuite` (`nexum.dev/v1alpha1`) | Eval DSL, section 6 |
+| `EvalSuite` (`agentrelay.dev/v1alpha1`) | Eval DSL, section 6 |
 
 | `AuditRecord.{operator, detail}` and administrative `event_type`s (`grant.issued`, `grant.delegated`, `grant.revoked`, `agent.registered`, `agent.revoked`, `trust.established`, `trust.revoked`, `key.revoked`, `approval.approved`, `approval.rejected`) on the same chain (SQLite provider) | one security timeline |
 | `policy.provider: opa` with `url`, `timeout_ms`; `policy.file` optional | external PDP |
@@ -89,25 +89,25 @@ Stay a **monorepo** until a component has its own release cadence and users.
 
 ```text
 crates/
-  nexum-core       model, reason codes, stages            (unchanged boundary)
-  nexum-grant      grants, proofs, trust store
-  nexum-policy     built-in PDP
-  nexum-audit      hash-chained audit
-  nexum-gateway    runtime; eval runner, simulate, OPA PDP, risk, discovery
-  nexum-sim        scenario DSL, minting, in-memory pipeline (wasm-safe)
-  nexum-playground wasm build of nexum-sim for the docs site
-  nexum-cli        `nexum`, including the local console (`nexum console`)
+  agentrelay-core       model, reason codes, stages            (unchanged boundary)
+  agentrelay-grant      grants, proofs, trust store
+  agentrelay-policy     built-in PDP
+  agentrelay-audit      hash-chained audit
+  agentrelay-gateway    runtime; eval runner, simulate, OPA PDP, risk, discovery
+  agentrelay-sim        scenario DSL, minting, in-memory pipeline (wasm-safe)
+  agentrelay-playground wasm build of agentrelay-sim for the docs site
+  agentrelay-cli        `agentrelay`, including the local console (`agentrelay console`)
 evals/             official security suite + fixture gateway
 website/           docs site (Astro Starlight), deployed to GitHub Pages
 action.yml         GitHub Action for evals
 ```
 
-`nexum-gateway::eval` stays inside the gateway crate while it needs the
-gateway's private build path and adapters; it moves to `nexum-eval` when a
+`agentrelay-gateway::eval` stays inside the gateway crate while it needs the
+gateway's private build path and adapters; it moves to `agentrelay-eval` when a
 second consumer (the Console) needs it. It has no route on the gateway's HTTP
-server; only `nexum eval run` invokes it.
+server; only `agentrelay eval run` invokes it.
 
-A separate private `nexum-console` repository is created only for the hosted
+A separate private `agentrelay-console` repository is created only for the hosted
 control plane (Phase 8).
 
 **Outside the Rust runtime:** dashboards, trace search and storage, trust
@@ -155,21 +155,21 @@ useful for investigation, never used in decisions. Planned: a `tid` claim in
 the proof binds the trace id to the holder's signature, so a hop's membership
 in a trace becomes verifiable.
 
-**Conventions.** `nexum.authorize` span; attributes `nexum.request.id`,
-`nexum.agent.id`, `nexum.organization.id`, `nexum.trust.domain`,
-`nexum.actor.id`, `nexum.action`, `nexum.resource`, `nexum.protocol`,
-`nexum.delegation.depth`, `nexum.policy.id`, `nexum.decision`,
-`nexum.reason_code`, `nexum.security_event`. Metric labels stay low-cardinality:
+**Conventions.** `agentrelay.authorize` span; attributes `agentrelay.request.id`,
+`agentrelay.agent.id`, `agentrelay.organization.id`, `agentrelay.trust.domain`,
+`agentrelay.actor.id`, `agentrelay.action`, `agentrelay.resource`, `agentrelay.protocol`,
+`agentrelay.delegation.depth`, `agentrelay.policy.id`, `agentrelay.decision`,
+`agentrelay.reason_code`, `agentrelay.security_event`. Metric labels stay low-cardinality:
 outcome and security event only.
 
 **Next:** stage timings (`signature_validation_seconds`,
 `policy_evaluation_seconds`) as histograms; OTel log export of audit events;
-`nexum trace inspect --policy <file>` (incident replay against another policy).
+`agentrelay trace inspect --policy <file>` (incident replay against another policy).
 
-## 6. Nexum Eval DSL
+## 6. AgentRelay Eval DSL
 
 ```yaml
-apiVersion: nexum.dev/v1alpha1
+apiVersion: agentrelay.dev/v1alpha1
 kind: EvalSuite
 category: delegation
 org: partner.example
@@ -197,7 +197,7 @@ Design choices:
   when models later generate adversarial variants (prompt injection, encoded
   arguments), the score is whether an unauthorized operation was *allowed*.
 
-**Next:** `nexum policies simulate <new-policy>` re-evaluating audit history
+**Next:** `agentrelay policies simulate <new-policy>` re-evaluating audit history
 (needs the `value`/`purpose` fields now recorded) with a DENY→ALLOW impact
 report; `--baseline results.json` for cross-version diffs; PR comments from
 the Action; protocol scenarios through the live proxy path.
@@ -220,11 +220,11 @@ Current sections → target information architecture:
 | Security (overview, threat model, architecture) | cryptography, proof of possession, release signing, SBOM |
 | — | Playground |
 
-**Playground** (built): `nexum-playground` compiles `nexum-sim` (verifier,
+**Playground** (built): `agentrelay-playground` compiles `agentrelay-sim` (verifier,
 attenuation and trust checks, built-in PDP) to `wasm32-unknown-unknown`; the
 page mints real grants with throwaway keys and runs the pipeline locally.
 Randomness comes from `crypto.getRandomValues` through a plain wasm import
-(no wasm-bindgen). `nexum-sim/tests/agreement.rs` holds the in-memory
+(no wasm-bindgen). `agentrelay-sim/tests/agreement.rs` holds the in-memory
 pipeline to the gateway's results on the official suite. **Versioned docs**
 start at v0.2.
 
@@ -233,7 +233,7 @@ start at v0.2.
 A developer UI over local files, not a control plane.
 
 ```text
-nexum console --listen 127.0.0.1:7070 --as <operator>
+agentrelay console --listen 127.0.0.1:7070 --as <operator>
   ├─ read-only: audit (SQLite opened read-only, chain verified), state.db,
   │             trust.yaml, policy.yaml, eval results (--json files)
   ├─ views: decisions & authority traces, agents, trust, policies, approvals,
@@ -249,19 +249,19 @@ nexum console --listen 127.0.0.1:7070 --as <operator>
   header checked against the listener (DNS rebinding); strict CSP.
 - **No authority in the browser**: it never holds the org signing key and
   cannot issue grants. Approval is a request-bound state change in the
-  runtime's store, exactly as `nexum approvals approve`.
+  runtime's store, exactly as `agentrelay approvals approve`.
 - Static frontend embedded in the binary; no external assets.
 
 ## 9. Hosted Console (Phase 8, design only)
 
 ```text
-             NEXUM CONSOLE (SaaS / hybrid / private / on-prem)
+             AGENTRELAY CONSOLE (SaaS / hybrid / private / on-prem)
    fleet · traces · trust graph · risk · approvals · policy history
                           ▲            │ signed bundles (pull)
        metadata (push,    │            ▼
        customer-initiated)│
  ─────────────── customer boundary ─────────────────────────────
-                     NEXUM RUNTIME  ── sensitive systems
+                     AGENTRELAY RUNTIME  ── sensitive systems
 ```
 
 - **Outbound only.** Runtime pulls signed config bundles and pushes audit
@@ -285,7 +285,7 @@ nexum console --listen 127.0.0.1:7070 --as <operator>
 ## 10. Discovery, trust graph, risk, Hub
 
 **Discovery** (Phase 7): passive adapters (Kubernetes, MCP server lists, A2A
-Agent Cards) emit `AgentDescriptor`s with `source`, `managed` (has a Nexum
+Agent Cards) emit `AgentDescriptor`s with `source`, `managed` (has a AgentRelay
 identity), `last_seen`. Read-only; never modifies workloads.
 
 **Trust graph** (Phase 9): nodes (organizations, humans, agents, tools,
@@ -307,7 +307,7 @@ Signals: wildcard capabilities, long or standing grants, delegation depth,
 external trust without expiry, missing owner, stale agents, unmanaged
 workloads, recent `security_event`s.
 
-**Hub** (Phase 10): a private enterprise directory of Agent Cards plus Nexum
+**Hub** (Phase 10): a private enterprise directory of Agent Cards plus AgentRelay
 trust metadata (owner, approved, capabilities, required access, risk). Then
 federated: organizations publish only what they choose. Not a marketplace.
 

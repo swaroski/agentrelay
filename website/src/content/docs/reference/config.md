@@ -1,14 +1,14 @@
 ---
 title: Configuration
-description: nexum.yaml, the gateway configuration.
+description: agentrelay.yaml, the gateway configuration.
 ---
 
-`nexum init` writes a working `nexum.yaml`. Unknown keys are errors: a typo in
+`agentrelay init` writes a working `agentrelay.yaml`. Unknown keys are errors: a typo in
 security configuration never silently falls back to a default. Relative paths
 resolve against the config file's directory.
 
 ```yaml
-apiVersion: nexum.dev/v1alpha1
+apiVersion: agentrelay.dev/v1alpha1
 server:
   listen: 127.0.0.1:8080
 gateway:
@@ -17,7 +17,7 @@ gateway:
   proof_max_age_seconds: 60      # default 60
   approval_ttl_seconds: 3600     # default 3600
   max_body_bytes: 1048576        # default 1 MiB
-policy:  { provider: builtin, file: policy.yaml }  # or: { provider: opa, url: http://127.0.0.1:8181/v1/data/nexum/authz/decision, timeout_ms: 500 }
+policy:  { provider: builtin, file: policy.yaml }  # or: { provider: opa, url: http://127.0.0.1:8181/v1/data/agentrelay/authz/decision, timeout_ms: 500 }
 audit:   { provider: sqlite, path: audit.db }     # or: jsonl, audit.jsonl
 trust:   { file: trust.yaml }
 state:   { file: state.db }                        # registry, revocations, approvals
@@ -33,15 +33,15 @@ a2a:                                # optional: A2A agents at /a2a/{name}
     url: http://127.0.0.1:9100/a2a/v1
 ```
 
-The other files: [`trust.yaml`](/nexum/concepts/trust/) and
-[`policy.yaml`](/nexum/concepts/policy/).
+The other files: [`trust.yaml`](/agentrelay/concepts/trust/) and
+[`policy.yaml`](/agentrelay/concepts/policy/).
 
 ## Environment
 
 | Variable | Effect |
 |---|---|
-| `NEXUM_CONFIG` | config path (same as `-c`) |
+| `AGENTRELAY_CONFIG` | config path (same as `-c`) |
 | `RUST_LOG` | log level / filter, default `info` |
-| `NEXUM_LOG_FORMAT=json` | JSON logs |
+| `AGENTRELAY_LOG_FORMAT=json` | JSON logs |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | export decision spans over OTLP/HTTP |
-| `OTEL_SERVICE_NAME` | default `nexum-gateway` |
+| `OTEL_SERVICE_NAME` | default `agentrelay-gateway` |

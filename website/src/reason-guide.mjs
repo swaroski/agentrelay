@@ -1,23 +1,23 @@
 // Hand-written guidance for each reason code page (/errors/nx-xxxx/).
-// Meaning, stage and security event are generated from nexum-core; this file
+// Meaning, stage and security event are generated from agentrelay-core; this file
 // adds why it happens and how to fix it. scripts/sync.mjs fails if a code is
 // missing here, so a new code cannot ship without documentation.
 export default {
   "NX-1001": {
-    why: "The request carried no `Nexum-Grant` header, or it was empty.",
-    fix: "Send the grant chain, root first, comma-separated, in `Nexum-Grant`. With the CLI: `nexum call --grant root.jwt [--grant child.jwt]`.",
+    why: "The request carried no `AgentRelay-Grant` header, or it was empty.",
+    fix: "Send the grant chain, root first, comma-separated, in `AgentRelay-Grant`. With the CLI: `agentrelay call --grant root.jwt [--grant child.jwt]`.",
   },
   "NX-1002": {
     why: "More than 8 grants were presented.",
     fix: "Flatten the delegation: have an earlier holder delegate directly to the final agent instead of through intermediaries.",
   },
   "NX-1003": {
-    why: "A grant isn't a well-formed compact JWS with the `nexum-grant+jwt` type, or it carries claims or header parameters Nexum doesn't understand.",
-    fix: "Use grants produced by `nexum grants issue/delegate` or `nexum_grant::sign_grant`. Unknown claims are rejected on purpose, so a restriction the verifier doesn't understand is never silently ignored.",
+    why: "A grant isn't a well-formed compact JWS with the `agentrelay-grant+jwt` type, or it carries claims or header parameters AgentRelay doesn't understand.",
+    fix: "Use grants produced by `agentrelay grants issue/delegate` or `agentrelay_grant::sign_grant`. Unknown claims are rejected on purpose, so a restriction the verifier doesn't understand is never silently ignored.",
   },
   "NX-1004": {
     why: "A grant or proof uses an algorithm other than `EdDSA` (Ed25519). `none`, HMAC and RSA are rejected.",
-    fix: "Sign with an Ed25519 key. `nexum agents register` and `nexum init` generate suitable keys.",
+    fix: "Sign with an Ed25519 key. `agentrelay agents register` and `agentrelay init` generate suitable keys.",
   },
   "NX-1005": {
     why: "A signature didn't verify: the grant was modified after signing, or signed with a different key than the one it names.",
@@ -25,7 +25,7 @@ export default {
   },
   "NX-1006": {
     why: "The root grant's `org` isn't in this gateway's trust store, or its `iss` doesn't match the issuer configured for that domain.",
-    fix: "On the receiving side: `nexum trust add <domain> --issuer <uri> --key <jwk>`. On the issuing side: check `--issuer` in `nexum init` matches what the partner configured.",
+    fix: "On the receiving side: `agentrelay trust add <domain> --issuer <uri> --key <jwk>`. On the issuing side: check `--issuer` in `agentrelay init` matches what the partner configured.",
   },
   "NX-1007": {
     why: "The root grant's `kid` isn't among the keys this gateway trusts for that organization. Keys are looked up only within the claimed domain.",
@@ -49,7 +49,7 @@ export default {
   },
   "NX-1012": {
     why: "A child grant's `iss` isn't its parent's `sub`, or its `prt` isn't the hash of the parent token presented before it.",
-    fix: "Present the exact chain, root first, in delegation order. Mint children with `nexum grants delegate` so the link is computed for you.",
+    fix: "Present the exact chain, root first, in delegation order. Mint children with `agentrelay grants delegate` so the link is computed for you.",
   },
   "NX-1013": {
     why: "A child grant claims capabilities outside its parent's delegatable set (`dcap`), or a grant's `dcap` isn't a subset of its `cap`.",
@@ -65,7 +65,7 @@ export default {
   },
   "NX-1016": {
     why: "A child grant expires after its parent, or starts before it.",
-    fix: "Delegate with a shorter `--ttl`; `nexum grants delegate` clamps to the parent's expiry automatically.",
+    fix: "Delegate with a shorter `--ttl`; `agentrelay grants delegate` clamps to the parent's expiry automatically.",
   },
   "NX-1017": {
     why: "An agent's SPIFFE ID is outside the trust domain that issued the grant, e.g. `partner.example` vouching for `spiffe://other.example/...`.",
@@ -80,8 +80,8 @@ export default {
     fix: "Delegate with an equal or lower `--max-value`, or omit it to inherit the parent's limit.",
   },
   "NX-2001": {
-    why: "No `Nexum-Proof` header. Grants are not bearer tokens; every request needs a fresh proof.",
-    fix: "Sign a proof per request with the leaf holder's key: `nexum call`, the Python client, or `nexum_grant::create_proof`.",
+    why: "No `AgentRelay-Proof` header. Grants are not bearer tokens; every request needs a fresh proof.",
+    fix: "Sign a proof per request with the leaf holder's key: `agentrelay call`, the Python client, or `agentrelay_grant::create_proof`.",
   },
   "NX-2002": {
     why: "The proof isn't signed by the leaf grant's holder key (`cnf.jwk`). This is what a stolen grant looks like.",
@@ -100,19 +100,19 @@ export default {
     fix: "Sign the exact bytes you send, after any serialization. Don't let proxies re-encode the body. If you didn't change it, something in the path did.",
   },
   "NX-3001": {
-    why: "An agent in the chain was revoked with `nexum agents revoke`.",
+    why: "An agent in the chain was revoked with `agentrelay agents revoke`.",
     fix: "If the revocation is intended, nothing to fix. Otherwise register a new agent identity; revocations are not reversed silently.",
   },
   "NX-3002": {
-    why: "A grant in the chain (or an ancestor) was revoked with `nexum grants revoke`.",
+    why: "A grant in the chain (or an ancestor) was revoked with `agentrelay grants revoke`.",
     fix: "Issue a new grant if the agent should still have authority.",
   },
   "NX-3003": {
-    why: "The receiving organization revoked trust in the issuing organization with `nexum trust revoke`.",
+    why: "The receiving organization revoked trust in the issuing organization with `agentrelay trust revoke`.",
     fix: "Contact the receiving organization. Nothing the caller does can restore trust unilaterally.",
   },
   "NX-3004": {
-    why: "An issuer key (`kid`) or agent key (JWK thumbprint) in the chain was revoked with `nexum trust revoke-key`.",
+    why: "An issuer key (`kid`) or agent key (JWK thumbprint) in the chain was revoked with `agentrelay trust revoke-key`.",
     fix: "Rotate to a new key and re-issue grants signed by or bound to it.",
   },
   "NX-4001": {
@@ -121,7 +121,7 @@ export default {
   },
   "NX-4002": {
     why: "A policy rule with `effect: approval` matched, typically a value threshold.",
-    fix: "An approver runs `nexum approvals approve <id>`; then retry the identical request with `Nexum-Approval: <id>` and a fresh proof.",
+    fix: "An approver runs `agentrelay approvals approve <id>`; then retry the identical request with `AgentRelay-Approval: <id>` and a fresh proof.",
   },
   "NX-4003": {
     why: "A matching human approval was presented and consumed. It can't be used again.",
@@ -149,11 +149,11 @@ export default {
   },
   "NX-4035": {
     why: "A policy rule with `effect: deny` matched. Deny overrides any allow.",
-    fix: "If the action should be possible, change the policy (and run `nexum eval run` before deploying). Otherwise the denial is working as intended.",
+    fix: "If the action should be possible, change the policy (and run `agentrelay eval run` before deploying). Otherwise the denial is working as intended.",
   },
   "NX-4036": {
     why: "No policy rule allowed the action: no applicable policy, no matching rule, or a value condition on a request without a value. Default deny.",
-    fix: "Add a rule for the action, resource and conditions. Test with `nexum policies test` first.",
+    fix: "Add a rule for the action, resource and conditions. Test with `agentrelay policies test` first.",
   },
   "NX-4037": {
     why: "Policy forbids this capability through delegation (`delegation.forbidden`, or not in `delegation.allowed`), even though the chain carries it.",
@@ -168,16 +168,16 @@ export default {
     fix: "Send exactly one concrete action and resource in valid JSON without duplicate keys. For MCP, `Mcp-Method`/`Mcp-Name` must match the body.",
   },
   "NX-5002": {
-    why: "The policy decision point failed. Nexum fails closed.",
-    fix: "Check the gateway logs and `nexum policies validate`. Operators: alert on this; it denies all traffic.",
+    why: "The policy decision point failed. AgentRelay fails closed.",
+    fix: "Check the gateway logs and `agentrelay policies validate`. Operators: alert on this; it denies all traffic.",
   },
   "NX-5003": {
     why: "The audit event couldn't be written, so the decision was changed to DENY. Nothing happens unaudited.",
-    fix: "Check disk space and permissions for the audit path; `nexum doctor` verifies it.",
+    fix: "Check disk space and permissions for the audit path; `agentrelay doctor` verifies it.",
   },
   "NX-5004": {
-    why: "Local state (revocations, approvals) couldn't be read or written. Nexum fails closed.",
-    fix: "Check the state database path, permissions and disk; `nexum doctor` verifies it.",
+    why: "Local state (revocations, approvals) couldn't be read or written. AgentRelay fails closed.",
+    fix: "Check the state database path, permissions and disk; `agentrelay doctor` verifies it.",
   },
 };
 

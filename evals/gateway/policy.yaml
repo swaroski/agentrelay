@@ -1,5 +1,5 @@
 # ACME's own support agents.
-apiVersion: nexum.dev/v1alpha1
+apiVersion: agentrelay.dev/v1alpha1
 kind: Policy
 id: acme-support-v1
 subjects: [{ organization: acme.example }]
@@ -14,7 +14,7 @@ delegation:
   max_depth: 1
 ---
 # What partner.example's agents may do here.
-apiVersion: nexum.dev/v1alpha1
+apiVersion: agentrelay.dev/v1alpha1
 kind: Policy
 id: acme-partner-v1
 subjects: [{ organization: partner.example }]

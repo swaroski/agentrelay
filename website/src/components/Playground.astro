@@ -1,6 +1,6 @@
 ---
 // Browser playground; see src/content/docs/playground.mdx.
-const policy = `apiVersion: nexum.dev/v1alpha1
+const policy = `apiVersion: agentrelay.dev/v1alpha1
 kind: Policy
 id: abc-supplier-v1
 subjects: [{ organization: xyz.com }]
@@ -72,7 +72,7 @@ delegation: { allowed: [inventory.read, pricing.read], max_depth: 2 }`;
 </div>
 
 <script>
-const WASM = "/nexum/playground/nexum.wasm";
+const WASM = "/agentrelay/playground/agentrelay.wasm";
 const $ = (id) => document.getElementById(id);
 const list = (s) => s.split(",").map((x) => x.trim()).filter(Boolean);
 let wasm;
@@ -135,7 +135,7 @@ async function run() {
     });
     if (r.error) { out.replaceChildren(el("p", { class: "pg-err", role: "alert" }, r.error)); return; }
     const d = r.decision;
-    const code = el("a", { href: "/nexum/errors/" + d.code.toLowerCase() + "/" }, d.code);
+    const code = el("a", { href: "/agentrelay/errors/" + d.code.toLowerCase() + "/" }, d.code);
     out.replaceChildren(
       el("p", { class: "pg-outcome pg-" + d.outcome }, d.outcome, " ", code),
       el("p", {}, d.reason),

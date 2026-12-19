@@ -7,15 +7,15 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.89"
 license = "Apache-2.0"
-repository = "https://github.com/swaroski/nexum"
+repository = "https://github.com/swaroski/agentrelay"
 
 [workspace.dependencies]
-nexum-core = { path = "crates/nexum-core", version = "0.1.0" }
-nexum-grant = { path = "crates/nexum-grant", version = "0.1.0" }
-nexum-policy = { path = "crates/nexum-policy", version = "0.1.0" }
-nexum-audit = { path = "crates/nexum-audit", version = "0.1.0" }
-nexum-gateway = { path = "crates/nexum-gateway", version = "0.1.0" }
-nexum-sim = { path = "crates/nexum-sim", version = "0.1.0" }
+agentrelay-core = { path = "crates/agentrelay-core", version = "0.1.0" }
+agentrelay-grant = { path = "crates/agentrelay-grant", version = "0.1.0" }
+agentrelay-policy = { path = "crates/agentrelay-policy", version = "0.1.0" }
+agentrelay-audit = { path = "crates/agentrelay-audit", version = "0.1.0" }
+agentrelay-gateway = { path = "crates/agentrelay-gateway", version = "0.1.0" }
+agentrelay-sim = { path = "crates/agentrelay-sim", version = "0.1.0" }
 
 anyhow = "1"
 async-trait = "0.1"
@@ -51,7 +51,7 @@ missing_debug_implementations = "warn"
 [workspace.lints.clippy]
 unwrap_used = "warn"
 
-# Browser playground: `cargo build --profile wasm --target wasm32-unknown-unknown -p nexum-playground`
+# Browser playground: `cargo build --profile wasm --target wasm32-unknown-unknown -p agentrelay-playground`
 [profile.wasm]
 inherits = "release"
 opt-level = "s"

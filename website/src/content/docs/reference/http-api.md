@@ -17,12 +17,12 @@ Credentials travel in headers so the proof can sign the exact body:
 
 | Header | Value |
 |---|---|
-| `Nexum-Grant` | compact grants, comma-separated, root first |
-| `Nexum-Proof` | proof of possession signed by the leaf holder over this body |
-| `Nexum-Approval` | approval id, when retrying an approved request |
+| `AgentRelay-Grant` | compact grants, comma-separated, root first |
+| `AgentRelay-Proof` | proof of possession signed by the leaf holder over this body |
+| `AgentRelay-Approval` | approval id, when retrying an approved request |
 | `traceparent` | optional W3C trace context; only links tracing |
 
-Nexum credentials and `Authorization` are never forwarded to upstreams.
+AgentRelay credentials and `Authorization` are never forwarded to upstreams.
 
 ## `POST /v1/authorize`
 
@@ -66,5 +66,5 @@ rejected (`NX-5001`).
 Denied and approval-required messages are answered by the gateway with a
 JSON-RPC error carrying the same decision body in `error.data`: code `-32001`
 for `DENY` (HTTP 403) and `-32002` for `REQUIRE_APPROVAL` (HTTP 202). The
-upstream is never called. See the [MCP](/nexum/guides/mcp/) and
-[A2A](/nexum/guides/a2a/) guides for the action mapping.
+upstream is never called. See the [MCP](/agentrelay/guides/mcp/) and
+[A2A](/agentrelay/guides/a2a/) guides for the action mapping.

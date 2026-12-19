@@ -10,11 +10,11 @@ When policy says `approval`, the gateway returns `REQUIRE_APPROVAL NX-4002`
 exact subject, actor, organization, action, resource and value.
 
 ```bash
-nexum approvals list
-nexum approvals approve <id> --by cfo@abc.com     # or: reject
+agentrelay approvals list
+agentrelay approvals approve <id> --by cfo@abc.com     # or: reject
 ```
 
-The agent retries the identical request with `Nexum-Approval: <id>` and a
+The agent retries the identical request with `AgentRelay-Approval: <id>` and a
 fresh proof. The gateway re-runs every check and consumes the approval
 atomically: `ALLOW NX-4003`, once. A different amount, an expired, rejected or
 already-used approval is `NX-4004`. A policy denial still overrides an approval.
@@ -25,9 +25,9 @@ One event per decision, in SQLite or JSONL, hash-chained:
 `event[n].previous_event_hash = event[n-1].event_hash`.
 
 ```bash
-nexum audit tail -n 50
-nexum audit search --agent spiffe://xyz.com/agents/procurement --decision DENY
-nexum audit verify          # detects modification, deletion, reordering
+agentrelay audit tail -n 50
+agentrelay audit search --agent spiffe://xyz.com/agents/procurement --decision DENY
+agentrelay audit verify          # detects modification, deletion, reordering
 ```
 
 Events carry ids, decisions, reason codes, grant ids and policy ids, and never
@@ -43,4 +43,4 @@ is safe to write from the CLI while the gateway runs; with `jsonl` they are
 skipped with a warning. If the audit write fails, the
 decision becomes `DENY NX-5003`.
 
-For dashboards and tracing, see [Observability](/nexum/guides/observability/).
+For dashboards and tracing, see [Observability](/agentrelay/guides/observability/).

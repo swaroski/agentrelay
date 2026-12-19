@@ -1,5 +1,5 @@
 # MCP and A2A messages go through the same adapters as the live proxies.
-apiVersion: nexum.dev/v1alpha1
+apiVersion: agentrelay.dev/v1alpha1
 kind: EvalSuite
 category: protocol
 org: partner.example

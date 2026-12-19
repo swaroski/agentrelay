@@ -1,6 +1,6 @@
 # Contributing
 
-Thanks for helping. Nexum is security infrastructure, so the bar is
+Thanks for helping. AgentRelay is security infrastructure, so the bar is
 correctness first, then clarity, then features.
 
 ## Development
@@ -22,7 +22,7 @@ MSRV is Rust 1.89.
   attack it prevents. Authorization invariants get property tests.
 * **No new standards.** Prefer mapping to existing standards (JOSE, OAuth,
   SPIFFE, MCP, A2A) over inventing formats.
-* **Neutral core.** `nexum-core` must not depend on any framework, protocol,
+* **Neutral core.** `agentrelay-core` must not depend on any framework, protocol,
   cloud or vendor; those belong in adapters.
 * **No secrets in logs or audit.** Tokens, proofs, keys and payloads are never
   logged.

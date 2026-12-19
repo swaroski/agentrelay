@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "locale": "en",
     "repository": {
-      "url": "https://github.com/swaroski/nexum.git",
+      "url": "https://github.com/swaroski/agentrelay.git",
       "provider": "github",
       "link_mode": "web",
       "revision": "caa906a825639bdce3a6be8849cef8901279935b"
@@ -41,27 +41,27 @@
       "sublabel": "holds grant + key",
       "sources": [
         {
-          "path": "crates/nexum-cli/src/main.rs",
+          "path": "crates/agentrelay-cli/src/main.rs",
           "line": 1053,
           "end_line": 1125,
-          "label": "nexum call signs proof"
+          "label": "agentrelay call signs proof"
         }
       ]
     },
     {
       "id": "gateway",
       "type": "security",
-      "label": "ABC Nexum gateway",
+      "label": "ABC AgentRelay gateway",
       "sublabel": "audience abc.com",
       "sources": [
         {
-          "path": "crates/nexum-gateway/src/authorizer.rs",
+          "path": "crates/agentrelay-gateway/src/authorizer.rs",
           "line": 181,
           "end_line": 313,
           "label": "decide"
         },
         {
-          "path": "crates/nexum-grant/src/verify.rs",
+          "path": "crates/agentrelay-grant/src/verify.rs",
           "line": 176,
           "end_line": 292,
           "label": "chain + proof"
@@ -89,19 +89,19 @@
       "sublabel": "approvals \u00b7 revocations",
       "sources": [
         {
-          "path": "crates/nexum-gateway/src/store.rs",
+          "path": "crates/agentrelay-gateway/src/store.rs",
           "line": 149,
           "end_line": 155,
           "label": "create_approval"
         },
         {
-          "path": "crates/nexum-gateway/src/store.rs",
+          "path": "crates/agentrelay-gateway/src/store.rs",
           "line": 206,
           "end_line": 213,
           "label": "consume_approval"
         },
         {
-          "path": "crates/nexum-gateway/src/store.rs",
+          "path": "crates/agentrelay-gateway/src/store.rs",
           "line": 216,
           "end_line": 228,
           "label": "is_revoked"
@@ -113,16 +113,16 @@
       "type": "external",
       "icon": "person",
       "label": "ABC approver",
-      "sublabel": "nexum CLI",
+      "sublabel": "agentrelay CLI",
       "sources": [
         {
-          "path": "crates/nexum-cli/src/main.rs",
+          "path": "crates/agentrelay-cli/src/main.rs",
           "line": 984,
           "end_line": 987,
           "label": "approvals approve"
         },
         {
-          "path": "crates/nexum-cli/src/main.rs",
+          "path": "crates/agentrelay-cli/src/main.rs",
           "line": 844,
           "end_line": 851,
           "label": "trust revoke"
@@ -211,7 +211,7 @@
       "from": "agent",
       "to": "gateway",
       "y": 491,
-      "label": "retry + Nexum-Approval + new proof",
+      "label": "retry + AgentRelay-Approval + new proof",
       "variant": "emphasis"
     },
     {

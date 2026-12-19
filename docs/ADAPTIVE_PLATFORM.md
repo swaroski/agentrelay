@@ -1,19 +1,19 @@
 # Adaptive platform assessment and plan
 
 Status: working proposal, December 2026. The first runtime slice described
-below is implemented in `crates/nexum-runtime`; everything else is planned.
+below is implemented in `crates/agentrelay-runtime`; everything else is planned.
 
-## 1. What Nexum already has
+## 1. What AgentRelay already has
 
-Nexum v0.1 is an enforcement and audit layer for agent actions.
+AgentRelay v0.1 is an enforcement and audit layer for agent actions.
 
 | Area | Crate | Reusable for adaptive runtime |
 |---|---|---|
-| SPIFFE agent IDs, trust domains, capabilities with attenuation, resources, reason codes, pipeline stages | `nexum-core` | Yes. The runtime uses these types directly. |
-| Ed25519 grants, holder-of-key proofs, replay guard, trust store, chain verifier | `nexum-grant` | Yes. The runtime mints attenuated root and child grant chains and verifies them with the same verifier as the gateway. |
-| Declarative policy set, deny overrides, default deny, delegation rules | `nexum-policy` | Yes. The runtime evaluates the same `PolicySet` at spawn and tool boundaries. |
-| Hash-chained audit, JSONL and SQLite sinks, verification | `nexum-audit` | Yes. The slice adds an in-memory sink for tests and embedded use. |
-| Gateway, approvals, revocation state, MCP and A2A adapters, eval runner, OPA, tracing | `nexum-gateway` | Kept unchanged. The runtime consumes the model and policy primitives rather than the gateway HTTP server. |
+| SPIFFE agent IDs, trust domains, capabilities with attenuation, resources, reason codes, pipeline stages | `agentrelay-core` | Yes. The runtime uses these types directly. |
+| Ed25519 grants, holder-of-key proofs, replay guard, trust store, chain verifier | `agentrelay-grant` | Yes. The runtime mints attenuated root and child grant chains and verifies them with the same verifier as the gateway. |
+| Declarative policy set, deny overrides, default deny, delegation rules | `agentrelay-policy` | Yes. The runtime evaluates the same `PolicySet` at spawn and tool boundaries. |
+| Hash-chained audit, JSONL and SQLite sinks, verification | `agentrelay-audit` | Yes. The slice adds an in-memory sink for tests and embedded use. |
+| Gateway, approvals, revocation state, MCP and A2A adapters, eval runner, OPA, tracing | `agentrelay-gateway` | Kept unchanged. The runtime consumes the model and policy primitives rather than the gateway HTTP server. |
 
 What is missing for an adaptive platform: durable task state, agent lifecycle
 and mailbox semantics, dynamic discovery, on-demand spawning, runtime
@@ -36,7 +36,7 @@ source audit. Recheck licenses and code before vendoring anything.
 | [Graphiti](https://github.com/getzep/graphiti) | Apache-2.0 | Bi-temporal fact edges, episode provenance, entity and edge resolution, hybrid semantic, BM25 and graph retrieval, explicit invalidation instead of deletion. | Self-managed framework. Its bundled MCP and REST servers are reference implementations without hardened auth or prompt-injection protection. |
 | [Mem0](https://github.com/mem0ai/mem0) | Apache-2.0 | Extraction pipeline and multi-signal retrieval (semantic, keyword, entity). | Requires an LLM for ingestion. Published benchmark numbers come from managed proprietary optimizations, not the open source build alone. |
 | [A2A](https://github.com/a2aproject/A2A) | Apache-2.0 | JSON-RPC 2.0 over HTTP(S), Agent Cards for discovery, synchronous, streamed and push interaction, opaque agents that do not expose memory or tools. | Linux Foundation project with official SDKs. Authorization in Agent Cards and dynamic skill queries are still planned. |
-| MCP, SPIFFE/SPIRE, OPA, Cedar, SpiceDB, OpenTelemetry | Apache-2.0 for SPIRE, OPA, Cedar, SpiceDB and OpenTelemetry; check the MCP specification and SDK licenses | Existing integration points behind adapters. | Already partly covered by Nexum v0.1. No new dependency is required for the slice. |
+| MCP, SPIFFE/SPIRE, OPA, Cedar, SpiceDB, OpenTelemetry | Apache-2.0 for SPIRE, OPA, Cedar, SpiceDB and OpenTelemetry; check the MCP specification and SDK licenses | Existing integration points behind adapters. | Already partly covered by AgentRelay v0.1. No new dependency is required for the slice. |
 
 Patterns worth copying:
 
@@ -57,18 +57,18 @@ stack inside Rust.
 
 ## 3. Module boundaries
 
-Nexum stays a modular monolith until a module has a separate release cadence
+AgentRelay stays a modular monolith until a module has a separate release cadence
 or a real scaling need.
 
 | Module | Responsibility | State |
 |---|---|---|
 | Core | Identity, authorization, delegation, trust, policy, audit | Existing |
-| Runtime | Task state, lifecycle, spawning, discovery, mailboxes, recovery, evaluation, SQLite checkpoints | Slice implemented in `nexum-runtime` |
-| Memory | Tenant-scoped episodes, procedures, knowledge entries | Slice subset in `nexum-runtime::memory` |
+| Runtime | Task state, lifecycle, spawning, discovery, mailboxes, recovery, evaluation, SQLite checkpoints, HTTP API | Slice implemented in `agentrelay-runtime` |
+| Memory | Tenant-scoped episodes, procedures, knowledge entries | Slice subset in `agentrelay-runtime::memory` |
 | Swarm | Coordinator and peer topology, task leases, shared board, broadcasts | Peer slice implemented; more topologies planned |
 | Federation | External agent offers, HTTP JSON delegation, egress policy, signed artifacts | Minimal slice implemented; full A2A adapter and federation registry planned |
-| Heal | Failure diagnosis, permanent repair pipeline, regression promotion | Runtime recovery slice only; repair planned |
-| Learn | Harness optimization, curriculum generation, candidate lifecycle | Procedure proposal and validation slice only |
+| Heal | Failure diagnosis, permanent repair pipeline, regression promotion | Runtime recovery and isolated repair validation/promotion implemented |
+| Learn | Harness optimization, curriculum generation, candidate lifecycle | Procedure and harness candidate validation slice |
 | Eval | Trajectory evaluation, contribution metrics, security and chaos suites | Basic deterministic acceptance checks in the slice |
 | Hub | Agent, tool, capability and skill directory | Registry types only |
 | Console | Fleet, swarm, learning, repair, security and eval views | Existing local console unchanged |
@@ -83,7 +83,7 @@ These are enforced in code, not in prompts.
 1. A child grant is attenuated from its parent. Capabilities, resources,
    value limits, budget and lifetime can shrink, never grow. The runtime
    signs each child grant with the parent holder key, and verification uses
-   the same `nexum-grant` chain and proof checks as the gateway.
+   the same `agentrelay-grant` chain and proof checks as the gateway.
 2. Every tool call creates a holder-of-key proof over the exact action,
    resource and value, verifies the grant chain, then checks delegated
    authority, trust-domain acceptance and policy at the resource boundary. A
@@ -135,7 +135,7 @@ idempotency key for at-least-once retry after a crash during an operation.
 
 ## 6. Implemented acceptance evidence
 
-`crates/nexum-runtime/tests/vertical_slice.rs` contains sixteen executable tests:
+`crates/agentrelay-runtime/tests/vertical_slice.rs` contains twenty-two executable tests:
 
 | Test | Covers |
 |---|---|
@@ -155,11 +155,22 @@ idempotency key for at-least-once retry after a crash during an operation.
 | `contribution_metrics_attribute_cost_findings_and_messages` | Evaluation attributes tool calls, failures, findings, cost and messages to each agent, including the coordinator, and totals match run metrics. |
 | `memory_lifecycle_validates_retires_and_purges` | Knowledge validation transitions increment and gate retrieval, deletion is tenant scoped, procedures can be rolled back or deprecated, and tenant purge removes knowledge, episodes and procedures without touching another tenant. |
 | `policy_reload_applies_to_running_agents_immediately` | After replacing the policy set mid-task, the next execution authorization is denied and no tool runs or recovers. |
+| `trajectory_export_filters_training_data` | Sanitized trajectory export omits grants, holder keys and inputs by default, filters entries above the classification ceiling, rejects unsupported findings, repetitive loops, excessive messaging and failed tasks unless explicitly allowed. |
+| `a2a_external_agent_round_trip_verifies_signed_artifact` | Imports an A2A Agent Card into external offers, sends a JSON-RPC `SendMessage` with a data part, verifies a signed artifact returned in the response message parts, and records provenance. |
+| `http_api_runs_tasks_behind_bearer_auth` | The HTTP API rejects an unauthenticated task submission, runs an authorized task to evaluation, stores the outcome for retrieval, returns 404 for an unknown task and serves a health check. |
+| `single_agent_and_swarm_compare_under_matched_budgets` | Runs the same task specification, tools and grant budget with the single-agent topology and the coordinator swarm. Both pass with equal cost; the report shows the two extra agents and four messages spent by collaboration. |
+| `agent_card_fetch_import_and_registry_persistence` | Fetches an A2A Agent Card under the egress allowlist, imports its skills with a pinned key, persists offers in SQLite, loads them into a fresh runtime, runs an A2A task, and denies a non-allowlisted card URL. |
+| `repair_pipeline_validates_in_worktree_and_gates_promotion` | Validates a patch in a detached git worktree, rejects patches touching protected security paths before tests, rejects failing and non-applying patches, blocks deployment without approval, supports explicit approval and auto-deploy policy, and allows rollback. |
+| `harness_candidates_are_evaluated_on_held_out_cases_and_gated` | Evaluates system-prompt and capability-description harness variants against held-out cases, approves variants that fix missing capabilities, rejects a variant that plans an ungranted capability, and gates promotion and rollback on candidate state. |
+| `trajectory_dataset_writes_splits_and_redacts` | Applies agent pseudonymization and term redaction to an export, splits a set of exports deterministically into train and held-out, writes JSONL atomically and reads it back with matching records. |
+| `curriculum_groups_failed_episodes_per_tenant` | Groups failed episodes for one tenant by objective and capability set, sums failures, excludes passed episodes and other tenants, and omits items below the minimum failure threshold. |
+| `training_adapter_emits_chat_jsonl` | Converts a trajectory export into user/assistant chat samples with structured findings and operations, writes OpenAI-compatible JSONL and reads it back. |
+| `http_outcomes_persist_across_server_restart` | Runs a task through the HTTP API with a SQLite outcome store, restarts the server, and retrieves the same outcome by task id. |
 
 Tests not yet implemented from the requested list: decentralized collaboration
 without a coordinator, external agent federation, permanent software repair,
-harness optimization against held-out suites, framework adoption with a live
-LangGraph app, and the full single-agent versus swarm cost comparison. The
+framework adoption with a live LangGraph app, and the full single-agent
+versus swarm cost comparison. The
 slice supports one task shape and must not be presented as those results.
 
 ## 7. Implementation plan
@@ -189,10 +200,12 @@ Next in this phase:
 
 ### Phase 2: collaborative swarms (started)
 
-Implemented for peer mode: a shared task board, exclusive requirement claims
-with monotonic fencing tokens and expiry, lease recheck at the execution
-boundary, and finding broadcasts to every active peer. The coordinator
-topology remains the default.
+Implemented: single-agent baseline topology, coordinator swarm, peer mode with
+a shared task board, exclusive requirement claims with monotonic fencing tokens
+and expiry, lease recheck at the execution boundary, and finding broadcasts to
+every active peer. `evaluation::summarize` and `compare` produce matched-budget
+run summaries and deltas for cost, failures, messages and agents. The
+coordinator topology remains the default.
 
 Still planned: decentralized spawning requests, independent verification
 agents, contribution scoring, communication-cost measurement, competing
@@ -209,27 +222,66 @@ state; Ed25519 signature verification of the response artifact; provenance
 metadata appended to evidence; non-recoverable federation and provenance
 failures.
 
-Still planned: full A2A JSON-RPC adapter and Agent Card import, external agent
-discovery crawler and registry persistence, task negotiation and budget
+Implemented A2A: outbound JSON-RPC `SendMessage` with a data part, signed
+artifact extraction from response message or artifact parts, Agent Card import
+with caller-supplied provider domain and pinned key, Agent Card fetching under
+the egress allowlist (`Runtime::import_agent_card_from_url`), and a SQLite
+`ExternalRegistry` store with save, list, remove, save-from-runtime and
+load-into-runtime operations.
+
+Still planned: multi-agent discovery crawler, task negotiation and budget
 contracts, progress updates, cancellation, revocation propagation, signed
 delegation contracts, framework adapters.
 
-### Phase 4: self-healing and repair
+### Phase 4: self-healing and repair (started)
 
-Diagnostic agents, permanent repair in isolated worktrees and sandboxes,
-regression test generation, security review, patch promotion with human
-approval, rollback and repair knowledge.
+Implemented: `RepairProposal` lifecycle (Proposed, Validating, Quarantined,
+Rejected, Approved, Deployed, RolledBack, Deprecated), detached git worktree
+validation, protected-path rejection before tests run, configurable test
+command with timeout and output excerpt, approval gates, explicit auto-deploy
+policy and rollback.
+
+Still planned: diagnostic and repair agents, automated test generation,
+static and dependency analysis, merge/PR integration, execution of deployment
+or rollback, OS-level sandboxing for the test command, repair knowledge
+recording.
 
 ### Phase 5: continual learning
 
-Episodic retrieval by similarity, procedural skills with versioning,
-failure-driven curriculum generation, harness candidate optimization with
-pluggable algorithms, shadow and canary evaluation.
+Implemented: harness candidate evaluation against held-out cases.
+`HarnessVariant` overrides the planner system prompt and capability
+descriptions; `evaluate_candidate` scores missing or ungranted capabilities
+and requirement cost against a baseline, enforces the no-regression gate, and
+tracks the candidate lifecycle through approval, deployment and rollback.
+Harness changes only shape planner context; grants, policy and execution
+authorization are unchanged.
 
-### Phase 6: collaboration training
+Implemented failure-driven curriculum generation: `generate_curriculum`
+groups failed episodes of one tenant by objective and capability set and ranks
+practice items by total failures.
 
-Trajectory collection with privacy filtering, dataset export, external
-training adapters, candidate model evaluation on domain tasks.
+Still planned: episodic retrieval by similarity, procedural skills with
+versioning, curriculum-driven task scheduling, pluggable search algorithms and
+candidate pools, shadow and canary evaluation.
+
+### Phase 6: collaboration training (started)
+
+Implemented: sanitized trajectory export (`TrajectoryExport`) from finished
+task state with provenance, per-agent attribution, configurable input/message
+inclusion, classification ceiling filtering, and quality gates for objective
+success, minimum findings, supported findings, repetitive operation loops and
+communication overhead. Keys, grants, checkpoints and private instructions are
+never included.
+
+Implemented dataset persistence: `PrivacyTransform` pseudonymizes agent IDs
+and redacts configured terms, `split_dataset` produces a deterministic
+train/held-out split, and `write_dataset` / `read_dataset` persist JSONL
+atomically. `to_training_samples` converts exports into provider-neutral chat
+samples and `write_training_jsonl` / `read_training_jsonl` use an
+OpenAI-compatible chat JSONL format.
+
+Still planned: richer privacy transforms, framework-specific training
+adapters and candidate model evaluation on domain tasks.
 
 ### Phase 7: enterprise hardening
 
@@ -250,22 +302,30 @@ execution only, federated research swarm.
 - Execution is a single-process scheduler with durable mailboxes, leases and
   sleep/wake states. Agents do not run on parallel OS tasks yet, and the peer
   scheduler claims one requirement at a time to stay deterministic.
+- The comparison helper measures runs but does not yet run benchmark suites or
+  prove that collaboration improves quality on a given workload.
 - The runtime holds agent holder keys in process and in checkpoints so it can
   create proofs and child grants. Production deployments should keep keys in a
   KMS or per-agent process and persist only key references. The signed chains
-  are portable and verifiable by any Nexum gateway that trusts the issuing
+  are portable and verifiable by any AgentRelay gateway that trusts the issuing
   domain, including runtime-issued `agent.spawn` policy checks.
 - Recovery picks another available provider for the same capability.
   Cross-capability replanning is not implemented.
 - Memory retrieval uses token overlap, not embeddings. There is no decay,
   contradiction detection, temporal validity or selective derived-data cleanup
   beyond per-entry deletion and whole-tenant purge.
-- Validation runs small deterministic replays. It is not a general harness
-  optimizer and has no statistical confidence check.
-- External agents are reachable through the HTTP JSON adapter only. There is
-  no A2A JSON-RPC adapter, external registry persistence or cross-organization
-  revocation propagation yet. External capability entries are not serialized
-  in checkpoints.
-- Code mode, software repair and model training are not implemented.
+- Validation runs small deterministic replays. Harness optimization compares
+  one candidate variant against a baseline on caller-supplied held-out cases;
+  there is no search algorithm or statistical confidence check.
+- Trajectory datasets are JSONL files with deterministic input-order splits,
+  term-based redaction and a chat JSONL adapter. There are no
+  framework-specific training adapters yet.
+- External agents are reachable through the HTTP JSON and A2A JSON-RPC
+  adapters, with Agent Card import and SQLite registry persistence. There is
+  no cross-organization revocation propagation yet, and external capability
+  entries are not serialized in checkpoints.
+- Code mode and model training are not implemented. Software repair validates
+  patches in a git worktree and records promotion decisions, but does not
+  merge, deploy or run tests in an OS sandbox.
 - The in-memory audit sink is for tests and embedded use. Production audit
   still uses the existing files or SQLite sink on the same chain.

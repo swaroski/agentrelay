@@ -18,7 +18,7 @@ every request passes the same checks, in order:
 | 7 | **Approval**: single-use human approval bound to the exact request, if policy asks | `NX-4004` |
 | 8 | **Audit**: one hash-chained event; if the write fails the decision becomes `DENY` | `NX-5003` |
 
-![Request pipeline](/nexum/diagrams/request-pipeline.light.png)
+![Request pipeline](/agentrelay/diagrams/request-pipeline.light.png)
 
 Policy runs *after* chain authority and trust, so policy can only narrow what
 the chain and the trust relationship already permit.
@@ -32,7 +32,7 @@ sidecar, a shared gateway, on a laptop, or air-gapped.
 
 ## What is deliberately not here
 
-Nexum is not an agent framework, an LLM, an IdP, a PKI, a policy language or a
+AgentRelay is not an agent framework, an LLM, an IdP, a PKI, a policy language or a
 transport. It sits between those and reuses their standards: SPIFFE IDs,
 JWS/JWT, JWK, RFC 8693 `act`, RFC 7800 `cnf`, DPoP-style proofs, MCP and A2A.
-See the full [architecture](/nexum/security/architecture/).
+See the full [architecture](/agentrelay/security/architecture/).

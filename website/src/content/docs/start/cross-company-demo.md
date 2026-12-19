@@ -4,7 +4,7 @@ description: Two organizations, independent roots of trust, one verifiable chain
 ---
 
 ```bash
-git clone https://github.com/swaroski/nexum && cd nexum
+git clone https://github.com/swaroski/agentrelay && cd agentrelay
 ./examples/cross-company/demo.sh
 ```
 
@@ -22,16 +22,16 @@ shared with ABC. ABC starts its gateway and XYZ's agents exercise it:
 | 5 | procurement + approval | same quote | `ALLOW NX-4003` | approved, consumed once |
 | 6 | procurement | anything | `DENY NX-3003` | ABC revoked trust in XYZ |
 
-![Cross-company sequence](/nexum/diagrams/cross-company.light.png)
+![Cross-company sequence](/agentrelay/diagrams/cross-company.light.png)
 
 ## Then attack it
 
 The repository ships an eval suite for the same setup:
 
 ```bash
-nexum -c abc/nexum.yaml eval run examples/cross-company/eval.yaml
+agentrelay -c abc/agentrelay.yaml eval run examples/cross-company/eval.yaml
 ```
 
 It runs the scenarios above plus generated attacks (replay, stolen grant,
 expired chain, wrong audience, untrusted issuer, tampering, revoked parent,
-body swap). See [Security evals](/nexum/guides/evals/).
+body swap). See [Security evals](/agentrelay/guides/evals/).

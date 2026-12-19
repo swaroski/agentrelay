@@ -1,5 +1,5 @@
 target/
-.nexum/
+.agentrelay/
 *.db
 *.db-*
 audit.jsonl

@@ -1,5 +1,5 @@
 ---
-title: Nexum
+title: AgentRelay
 description: The open, vendor-neutral trust and authorization fabric for AI agents.
 template: splash
 hero:
@@ -9,13 +9,13 @@ hero:
     any cloud, framework, model or protocol.
   actions:
     - text: 5-minute quickstart
-      link: /nexum/start/quickstart/
+      link: /agentrelay/start/quickstart/
       icon: right-arrow
     - text: How it works
-      link: /nexum/concepts/how-it-works/
+      link: /agentrelay/concepts/how-it-works/
       variant: minimal
     - text: GitHub
-      link: https://github.com/swaroski/nexum
+      link: https://github.com/swaroski/agentrelay
       icon: external
       variant: minimal
 ---
@@ -25,7 +25,7 @@ import { Card, CardGrid } from "@astrojs/starlight/components";
 > *May this agent, acting through this chain of delegated authority, perform
 > this action on this resource, right now?*
 
-Nexum answers that question with a small Rust gateway that runs next to your
+AgentRelay answers that question with a small Rust gateway that runs next to your
 tools, APIs and agents. Every request carries cryptographic proof of delegated
 authority, and the gateway decides deterministically, inside your own
 environment, with no control plane on the request path.
@@ -34,7 +34,7 @@ environment, with no control plane on the request path.
   LangGraph · CrewAI · Mastra · OpenAI Agents · custom      any model, any cloud
                            │
                            ▼
-  ┌──────────────────── NEXUM gateway ─────────────────────┐
+  ┌──────────────────── AGENTRELAY gateway ─────────────────────┐
   │  identity · delegation · trust · policy · approval     │   your environment,
   │            → ALLOW · DENY · REQUIRE_APPROVAL           │   your keys,
   │  hash-chained audit · authority traces                 │   no SaaS in the path
@@ -49,7 +49,7 @@ A procurement agent delegated `inventory.read` to a worker. The worker gets
 prompt-injected and tries to pay an invoice:
 
 ```text
-$ nexum call --grant root.jwt --grant worker.jwt --key worker.key.json \
+$ agentrelay call --grant root.jwt --grant worker.jwt --key worker.key.json \
     --action payment.execute --resource supplier://abc/invoice/77 --value 9000
 DENIED NX-4032
 
@@ -59,9 +59,9 @@ DENIED NX-4032
   Value:      9000
   Reason:     The requested capability was not present in the delegation chain.
   Chain:      depth 1, capabilities: inventory.read
-  Learn more: https://swaroski.github.io/nexum/errors/nx-4032/
+  Learn more: https://swaroski.github.io/agentrelay/errors/nx-4032/
 
-$ nexum trace inspect <request-id>
+$ agentrelay trace inspect <request-id>
   Authority:  spiffe://xyz.com/agents/procurement  (root grant from xyz.com)
                 ↓ delegated
               spiffe://xyz.com/agents/inventory-checker
@@ -76,7 +76,7 @@ $ nexum trace inspect <request-id>
 ```
 
 Whatever the model was told, the worker can only use what it was given.
-Then prove it stays that way: [`nexum eval run`](/nexum/guides/evals/) replays
+Then prove it stays that way: [`agentrelay eval run`](/agentrelay/guides/evals/) replays
 94 attacks against your own policy in CI.
 
 <CardGrid>
@@ -96,7 +96,7 @@ Then prove it stays that way: [`nexum eval run`](/nexum/guides/evals/) replays
     No shared secrets, and no vendor in the middle.
   </Card>
   <Card title="Security evals" icon="warning">
-    `nexum eval` runs escalation, replay, theft and tampering attacks through
+    `agentrelay eval` runs escalation, replay, theft and tampering attacks through
     the real pipeline in CI.
   </Card>
   <Card title="Verifiable audit" icon="document">
@@ -108,13 +108,13 @@ Then prove it stays that way: [`nexum eval run`](/nexum/guides/evals/) replays
 ## Three outcomes, one rule
 
 `ALLOW`, `DENY`, or `REQUIRE_APPROVAL`, each with a stable
-[reason code](/nexum/reference/reason-codes/). Anything unknown, unverifiable
+[reason code](/agentrelay/reference/reason-codes/). Anything unknown, unverifiable
 or unavailable is a `DENY`.
 
 **LLMs propose. Deterministic systems authorize.** No prompt, model output or
 agent message can change what an agent is allowed to do.
 
 :::caution[Status]
-v0.1 alpha, `nexum.dev/v1alpha1`. Not yet independently security-reviewed.
+v0.1 alpha, `agentrelay.dev/v1alpha1`. Not yet independently security-reviewed.
 Don't make it your only control for high-impact actions yet.
 :::

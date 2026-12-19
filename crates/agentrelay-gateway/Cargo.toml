@@ -1,0 +1,40 @@
+[package]
+name = "agentrelay-gateway"
+description = "AgentRelay enforcement gateway: authorization pipeline, HTTP API, MCP and A2A adapters"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+agentrelay-core.workspace = true
+agentrelay-grant.workspace = true
+agentrelay-policy.workspace = true
+agentrelay-audit.workspace = true
+agentrelay-sim.workspace = true
+anyhow.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+reqwest.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-opentelemetry.workspace = true
+opentelemetry.workspace = true
+opentelemetry-http.workspace = true
+uuid.workspace = true
+yaml_serde.workspace = true
+
+[dev-dependencies]
+tower = { workspace = true, features = ["util"] }
+opentelemetry_sdk.workspace = true
+
+[lints]
+workspace = true

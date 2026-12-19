@@ -1,5 +1,5 @@
 # Cross-company: ACME applies its own trust list and policy to partner.example.
-apiVersion: nexum.dev/v1alpha1
+apiVersion: agentrelay.dev/v1alpha1
 kind: EvalSuite
 category: federation
 org: partner.example

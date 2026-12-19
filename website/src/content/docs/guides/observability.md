@@ -3,25 +3,25 @@ title: Tracing and observability
 description: Authority traces, OpenTelemetry semantic conventions, security events, logs and metrics.
 ---
 
-Nexum doesn't replace your observability stack; it feeds it. It records three
+AgentRelay doesn't replace your observability stack; it feeds it. It records three
 different things, and they answer different questions:
 
 | | Answers | Where | Durability |
 |---|---|---|---|
-| **Audit** | Who did what, on whose authority, was it allowed, under which policy? | hash-chained SQLite/JSONL, `nexum audit` | the security record; a decision isn't returned until it's written |
-| **Authority traces** | How did authority travel, and which check decided? | `nexum trace inspect`, OpenTelemetry spans | built from audit; spans are best-effort |
+| **Audit** | Who did what, on whose authority, was it allowed, under which policy? | hash-chained SQLite/JSONL, `agentrelay audit` | the security record; a decision isn't returned until it's written |
+| **Authority traces** | How did authority travel, and which check decided? | `agentrelay trace inspect`, OpenTelemetry spans | built from audit; spans are best-effort |
 | **Logs** | Is the gateway healthy? | stderr, `RUST_LOG`, JSON | operational only |
 
-Nexum traces are **authority traces**, not LLM traces. They don't contain
+AgentRelay traces are **authority traces**, not LLM traces. They don't contain
 prompts, model output, request bodies, tokens, proofs or keys.
 
 ## Inspect a decision
 
-Every decision response carries a `request_id` (and `nexum call` prints the
+Every decision response carries a `request_id` (and `agentrelay call` prints the
 decision id). Ask the gateway's audit log what happened:
 
 ```bash
-nexum trace inspect 01a19e10-dee7-74b0-be1a-da4994dc42e2
+agentrelay trace inspect 01a19e10-dee7-74b0-be1a-da4994dc42e2
 ```
 
 ```text
@@ -47,8 +47,8 @@ DENY NX-4032
 
   Reason:     The requested capability was not present in the delegation chain.
   Security:   privilege_escalation_attempt
-  Audit:      event #3 in abc/.nexum/audit.db (chain verified)
-  Learn more: https://swaroski.github.io/nexum/errors/nx-4032/
+  Audit:      event #3 in abc/.agentrelay/audit.db (chain verified)
+  Learn more: https://swaroski.github.io/agentrelay/errors/nx-4032/
 ```
 
 The gateway checks in a fixed order, so the reason code identifies which check
@@ -65,7 +65,7 @@ agent calls an MCP server behind another gateway. If callers propagate a W3C
 `trace inspect` at every audit log you have:
 
 ```bash
-nexum trace inspect 4bf92f3577b34da6a3ce929d0e0e4736 \
+agentrelay trace inspect 4bf92f3577b34da6a3ce929d0e0e4736 \
   --audit xyz/audit.db --audit abc/audit.db --audit erp/audit.jsonl
 ```
 
@@ -82,7 +82,7 @@ shared trace id as proof that two events are causally linked.
 
 ### Trace schema
 
-`nexum trace inspect --json`:
+`agentrelay trace inspect --json`:
 
 ```json
 {
@@ -119,13 +119,13 @@ shared trace id as proof that two events are causally linked.
 ## OpenTelemetry
 
 ```bash
-OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318 nexum gateway start
+OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318 agentrelay gateway start
 ```
 
 Spans go over OTLP/HTTP to an OpenTelemetry Collector, which forwards them to
 Grafana Tempo, Datadog, Honeycomb, Jaeger, Splunk, Elastic, CloudWatch, Azure
 Monitor or Google Cloud Trace. The standard `OTEL_*` variables apply
-(`OTEL_SERVICE_NAME` defaults to `nexum-gateway`). If the caller sent a
+(`OTEL_SERVICE_NAME` defaults to `agentrelay-gateway`). If the caller sent a
 `traceparent`, the decision span joins the caller's trace.
 
 :::note
@@ -135,24 +135,24 @@ endpoints are refused. Let the collector handle TLS to your backend.
 
 ### Semantic conventions
 
-Every decision is one `nexum.authorize` span. Attribute names are stable
+Every decision is one `agentrelay.authorize` span. Attribute names are stable
 within `v1alpha1`:
 
 | Attribute | Example | Notes |
 |---|---|---|
-| `nexum.request.id` | `01a19cc6-5d2b-…` | joins to the audit log |
-| `nexum.agent.id` | `spiffe://xyz.com/agents/inventory-checker` | the presenting agent |
-| `nexum.organization.id` | `xyz.com` | the trust domain that issued the root grant |
-| `nexum.trust.domain` | `abc.com` | this gateway's trust domain (audience) |
-| `nexum.actor.id` | `jane@xyz.com` | the human or service the chain acts for |
-| `nexum.action` | `payment.execute` | normalized action |
-| `nexum.resource` | `supplier://abc/invoice/77` | normalized resource |
-| `nexum.protocol` | `http`, `mcp`, `a2a` | adapter |
-| `nexum.delegation.depth` | `1` | hops below the root grant |
-| `nexum.policy.id` | `abc-supplier-v1` | matched policy, if any |
-| `nexum.decision` | `ALLOW`, `DENY`, `REQUIRE_APPROVAL` | |
-| `nexum.reason_code` | `NX-4032` | [reason codes](/nexum/reference/reason-codes/) |
-| `nexum.security_event` | `privilege_escalation_attempt` | set only for alert-worthy denials |
+| `agentrelay.request.id` | `01a19cc6-5d2b-…` | joins to the audit log |
+| `agentrelay.agent.id` | `spiffe://xyz.com/agents/inventory-checker` | the presenting agent |
+| `agentrelay.organization.id` | `xyz.com` | the trust domain that issued the root grant |
+| `agentrelay.trust.domain` | `abc.com` | this gateway's trust domain (audience) |
+| `agentrelay.actor.id` | `jane@xyz.com` | the human or service the chain acts for |
+| `agentrelay.action` | `payment.execute` | normalized action |
+| `agentrelay.resource` | `supplier://abc/invoice/77` | normalized resource |
+| `agentrelay.protocol` | `http`, `mcp`, `a2a` | adapter |
+| `agentrelay.delegation.depth` | `1` | hops below the root grant |
+| `agentrelay.policy.id` | `abc-supplier-v1` | matched policy, if any |
+| `agentrelay.decision` | `ALLOW`, `DENY`, `REQUIRE_APPROVAL` | |
+| `agentrelay.reason_code` | `NX-4032` | [reason codes](/agentrelay/reference/reason-codes/) |
+| `agentrelay.security_event` | `privilege_escalation_attempt` | set only for alert-worthy denials |
 
 Agent, organization and actor come from the *verified* chain, never from
 unverified claims; when chain verification fails they are absent.
@@ -179,11 +179,11 @@ Alert on them from spans, logs (`security_event` field) or metrics.
 `GET /metrics` serves Prometheus text:
 
 ```text
-nexum_requests_total
-nexum_decisions_total{outcome="allow|deny|require_approval"}
-nexum_security_events_total{event="replay_attempt|…"}
-nexum_audit_errors_total
-nexum_decision_seconds_sum
+agentrelay_requests_total
+agentrelay_decisions_total{outcome="allow|deny|require_approval"}
+agentrelay_security_events_total{event="replay_attempt|…"}
+agentrelay_audit_errors_total
+agentrelay_decision_seconds_sum
 ```
 
 Labels are limited to small fixed sets. Agent, organization and resource ids
@@ -191,7 +191,7 @@ are never metric labels; use traces or audit for those.
 
 ## Logs
 
-Logs go to stderr. Use `RUST_LOG` for the level and `NEXUM_LOG_FORMAT=json`
+Logs go to stderr. Use `RUST_LOG` for the level and `AGENTRELAY_LOG_FORMAT=json`
 for Splunk, Elastic, CloudWatch, Loki or any other log pipeline. Each decision
 logs one line with `outcome`, `reason`, `security_event` and `latency_us`
 inside the span's fields.

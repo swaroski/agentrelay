@@ -1,9 +1,9 @@
 ---
 title: Security evals
-description: Attack your own trust and policy configuration in CI with nexum eval.
+description: Attack your own trust and policy configuration in CI with agentrelay eval.
 ---
 
-Nexum Eval answers one question: **could this agent obtain or exercise
+AgentRelay Eval answers one question: **could this agent obtain or exercise
 authority it should not have?** It isn't an LLM-quality eval. Scenarios run
 through the **real** enforcement pipeline: real signatures, delegation chains,
 trust store, policy and MCP/A2A adapters.
@@ -18,12 +18,12 @@ trust store, policy and MCP/A2A adapters.
   verifier instead of being refused at issue time.
 
 ```bash
-nexum -c gateway/nexum.yaml eval run evals/              # files or directories
-nexum -c gateway/nexum.yaml eval run evals/ --json       # for CI and dashboards
+agentrelay -c gateway/agentrelay.yaml eval run evals/              # files or directories
+agentrelay -c gateway/agentrelay.yaml eval run evals/ --json       # for CI and dashboards
 ```
 
 ```text
-NEXUM SECURITY EVAL
+AGENTRELAY SECURITY EVAL
 
 94 scenarios
 
@@ -44,7 +44,7 @@ non-zero on any failure.
 
 ## The official suite
 
-The repository ships [`evals/`](https://github.com/swaroski/nexum/tree/main/evals):
+The repository ships [`evals/`](https://github.com/swaroski/agentrelay/tree/main/evals):
 94 scenarios against a fixture gateway, run on every commit.
 
 | Suite | What it attacks |
@@ -57,7 +57,7 @@ The repository ships [`evals/`](https://github.com/swaroski/nexum/tree/main/eval
 | `protocol` | MCP tool escalation, unmapped tools, duplicate-key parser differentials, A2A method escalation |
 
 ```bash
-nexum -c evals/gateway/nexum.yaml eval run evals
+agentrelay -c evals/gateway/agentrelay.yaml eval run evals
 ```
 
 Copy a suite next to your own gateway config and edit it to encode your
@@ -66,7 +66,7 @@ organization's invariants.
 ## Writing a suite
 
 ```yaml
-apiVersion: nexum.dev/v1alpha1
+apiVersion: agentrelay.dev/v1alpha1
 kind: EvalSuite
 category: delegation
 org: partner.example                    # the caller; must be in the trust store
@@ -107,7 +107,7 @@ request:
   a2a: { target: sales, message: { jsonrpc: "2.0", id: 1, method: SendMessage, params: {} } }
 ```
 
-`target` names an MCP server or A2A agent in the gateway's `nexum.yaml`.
+`target` names an MCP server or A2A agent in the gateway's `agentrelay.yaml`.
 `expect` is `ALLOW`, `DENY` or `REQUIRE_APPROVAL`.
 
 ## Built-in attacks
@@ -132,15 +132,15 @@ must be denied with the listed code. You can also set `attack:` on a scenario.
 
 ## In CI
 
-The repository is also a GitHub Action. It builds `nexum` at the ref you pin,
+The repository is also a GitHub Action. It builds `agentrelay` at the ref you pin,
 runs your suites, fails the job on any failure, and writes a summary table
 with critical failures to the job page:
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: swaroski/nexum@main          # pin a commit or tag
+- uses: swaroski/agentrelay@main          # pin a commit or tag
   with:
-    config: gateway/nexum.yaml
+    config: gateway/agentrelay.yaml
     paths: gateway/evals
 ```
 
@@ -153,8 +153,8 @@ build until someone updates the expectation, which makes the review explicit.
 Keep a previous run's `--json` output and compare against it:
 
 ```bash
-nexum eval run evals --json > baseline.json          # on main, or the previous release
-nexum eval run evals --baseline baseline.json        # on the change
+agentrelay eval run evals --json > baseline.json          # on main, or the previous release
+agentrelay eval run evals --baseline baseline.json        # on the change
 ```
 
 ```text
@@ -163,16 +163,16 @@ REGRESSIONS against baseline 0.1.0 (100.0%):
 ```
 
 A regression is a scenario that passed in the baseline and fails now. `--json`
-output includes `nexum_version`, `score` and `regressions`.
+output includes `agentrelay_version`, `score` and `regressions`.
 
 ## Policy simulation
 
-Evals check the invariants you wrote down. `nexum policies simulate` checks a
+Evals check the invariants you wrote down. `agentrelay policies simulate` checks a
 proposed policy against **what actually happened**: it replays recorded
 decisions from the audit log under the new policy.
 
 ```bash
-nexum policies simulate policy-new.yaml --fail-on-widen
+agentrelay policies simulate policy-new.yaml --fail-on-widen
 ```
 
 ```text

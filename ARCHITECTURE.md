@@ -1,8 +1,8 @@
-# Nexum Architecture
+# AgentRelay Architecture
 
 > Status: **v1alpha1, experimental.** Wire formats and APIs may change before beta.
 
-Nexum is an identity, delegation, authorization and audit layer for AI agents.
+AgentRelay is an identity, delegation, authorization and audit layer for AI agents.
 It answers one question deterministically, close to the resource being
 protected:
 
@@ -18,7 +18,7 @@ standards.
 1. **Neutral by design.** No model, framework, cloud, protocol or IdP is
    required. They appear only as adapter metadata.
 2. **Customer-controlled trust.** Every organization is its own root of trust
-   (its *trust domain*) and decides whom it trusts. There is no Nexum CA.
+   (its *trust domain*) and decides whom it trusts. There is no AgentRelay CA.
 3. **Local enforcement.** The gateway decides with local data only. No call to
    any control plane is on the request path.
 4. **Least privilege, short-lived authority.** Grants are scoped by capability,
@@ -43,7 +43,7 @@ standards.
 └────────────────────────────────────────────────────────────────────────────────┘
                  ▲ config / audit export (pull, customer-initiated)
 ┌──────────────── Enforcement plane (this repository) ──────────────────────────┐
-│ nexum gateway: sidecar · reverse proxy · shared gateway · laptop · air-gapped │
+│ agentrelay gateway: sidecar · reverse proxy · shared gateway · laptop · air-gapped │
 │   trust.yaml   policy.yaml   state.db (registry, revocations, approvals)      │
 │   audit.db / audit.jsonl                                                       │
 └────────────────────────────────────────────────────────────────────────────────┘
@@ -58,11 +58,11 @@ store customer credentials or payloads.
 
 ```text
  Agent (any framework / model / cloud)
-   │  Nexum-Grant: <root>,<child>,...     (delegation chain, root first)
-   │  Nexum-Proof: <PoP JWS over body>    (fresh per request)
+   │  AgentRelay-Grant: <root>,<child>,...     (delegation chain, root first)
+   │  AgentRelay-Proof: <PoP JWS over body>    (fresh per request)
    │  body: REST decision request | MCP JSON-RPC | A2A JSON-RPC
    ▼
- ┌─────────────────────────── nexum gateway ───────────────────────────┐
+ ┌─────────────────────────── agentrelay gateway ───────────────────────────┐
  │ 1 adapter.normalize(message)   → action, resource, value            │
  │ 2 verify chain                 → root key ∈ trust store, every hop   │
  │                                   signed by its parent's holder key, │
@@ -78,7 +78,7 @@ store customer credentials or payloads.
  │ 7 approval                     → create, or consume a matching one   │
  │ 8 audit (hash-chained)         → failure ⇒ DENY                      │
  └──────────────────────────────────────────────────────────────────────┘
-   │ ALLOW → forward (MCP/A2A) or 200 (decision API); never forwards Nexum
+   │ ALLOW → forward (MCP/A2A) or 200 (decision API); never forwards AgentRelay
    │         credentials or Authorization headers upstream
    ▼
  Tool / API / Agent / Resource
@@ -87,7 +87,7 @@ store customer credentials or payloads.
 Every step returns exactly one stable reason code (`NX-xxxx`) on failure.
 There is no "warn and continue" path.
 
-## 4. Canonical model (`nexum-core`)
+## 4. Canonical model (`agentrelay-core`)
 
 The core performs no I/O and no cryptography. It is the neutrality boundary:
 everything protocol- or vendor-specific is translated into these types.
@@ -130,12 +130,12 @@ Errors from any of these become DENY.
 
 ## 5. Identity
 
-Agents are identified by SPIFFE IDs regardless of where they run. Nexum does
+Agents are identified by SPIFFE IDs regardless of where they run. AgentRelay does
 not issue workload identities; it consumes them:
 
 * **Today:** an organization vouches for an agent by issuing a root grant whose
   `sub` is the agent's SPIFFE ID and whose `cnf.jwk` is the agent's public key.
-  `nexum agents register` can generate development keys.
+  `agentrelay agents register` can generate development keys.
 * **Planned adapters:** SPIRE-issued JWT-SVIDs / X.509-SVIDs as the holder
   proof, OIDC/workload identity federation (Entra, Okta, AWS, GCP, Kubernetes
   service accounts) to authenticate the *issuer* side.
@@ -145,29 +145,29 @@ An organization may only vouch for agents inside its own trust domain
 
 ## 6. Delegation grants
 
-A grant is a compact JWS (`typ: nexum-grant+jwt`, `alg: EdDSA` only):
+A grant is a compact JWS (`typ: agentrelay-grant+jwt`, `alg: EdDSA` only):
 
 | Claim | Source | Meaning |
 |---|---|---|
 | `iss` | RFC 7519 | root: org issuer URI; child: parent's `sub` |
 | `sub` | RFC 7519 | holder agent (SPIFFE ID) |
 | `act.sub` | RFC 8693 | human/principal the chain acts for (immutable down the chain) |
-| `org` | Nexum | issuing trust domain |
+| `org` | AgentRelay | issuing trust domain |
 | `aud` | RFC 7519 | gateways allowed to accept it (⊆ parent) |
-| `cap` / `res` | Nexum | capabilities / resource patterns (⊆ parent's delegatable set / resources) |
-| `dcap` | Nexum | capabilities the holder may delegate (⊆ `cap`) |
-| `mdd` | Nexum | remaining delegation depth (strictly decreasing) |
-| `max_value` | Nexum | value ceiling (may only decrease; cannot be dropped) |
-| `purpose` | Nexum | purpose binding (immutable once set) |
+| `cap` / `res` | AgentRelay | capabilities / resource patterns (⊆ parent's delegatable set / resources) |
+| `dcap` | AgentRelay | capabilities the holder may delegate (⊆ `cap`) |
+| `mdd` | AgentRelay | remaining delegation depth (strictly decreasing) |
+| `max_value` | AgentRelay | value ceiling (may only decrease; cannot be dropped) |
+| `purpose` | AgentRelay | purpose binding (immutable once set) |
 | `iat`/`nbf`/`exp` | RFC 7519 | child `exp` ≤ parent `exp` |
 | `jti` | RFC 7519 | grant id (revocation handle) |
-| `prt` | Nexum | base64url SHA-256 of the parent compact token |
+| `prt` | AgentRelay | base64url SHA-256 of the parent compact token |
 | `cnf.jwk` | RFC 7800 | holder's public key |
 
 Unknown claims and unknown JOSE header parameters are **rejected**, so a
 restriction a verifier does not understand is never silently ignored.
 
-Chain verification (`nexum-grant::Verifier::verify_chain`):
+Chain verification (`agentrelay-grant::Verifier::verify_chain`):
 
 1. 1 ≤ length ≤ 8.
 2. Root: look up `org` in the trust store, select the key by `kid` *within
@@ -196,7 +196,7 @@ become an alternative grant format behind the same verifier output
 ## 7. Proof of possession
 
 Grants are not bearer tokens. Each request carries a proof (`typ:
-nexum-proof+jwt`) signed by the leaf holder key with claims `jti`, `iat`,
+agentrelay-proof+jwt`) signed by the leaf holder key with claims `jti`, `iat`,
 `aud` (this gateway), `gh` (hash of leaf grant) and `bh` (SHA-256 of the
 exact request body). The gateway checks all bindings, freshness (default
 60 s + skew), and single use (`gh:jti` replay cache). Consequences:
@@ -211,7 +211,7 @@ exact request body). The gateway checks all bindings, freshness (default
 `trust.yaml` is the receiving organization's statement of whom it trusts:
 
 ```yaml
-apiVersion: nexum.dev/v1alpha1
+apiVersion: agentrelay.dev/v1alpha1
 trust_domains:
   xyz.com:
     issuer: https://identity.xyz.com
@@ -223,12 +223,12 @@ trust_domains:
 
 Organization ABC verifies XYZ's authority cryptographically with XYZ's
 published key, then applies **its own** allow/deny list and **its own**
-policy. Nobody — including a future Nexum SaaS — sits in the trust path.
+policy. Nobody — including a future AgentRelay SaaS — sits in the trust path.
 Static JWKS today; `jwks_uri` discovery with pinning and caching is planned.
 
 ## 9. Policy
 
-The built-in engine (`nexum-policy`) is intentionally small: subjects, action
+The built-in engine (`agentrelay-policy`) is intentionally small: subjects, action
 and resource patterns, `max_value` / `value_above` / `purpose` conditions,
 and delegation rules (`allowed`, `forbidden`, `max_depth`). Combining is
 deny-overrides (DENY > REQUIRE_APPROVAL > ALLOW) and the default is DENY. A
@@ -242,8 +242,8 @@ narrow what the chain and the trust relationship already permit.
 
 `REQUIRE_APPROVAL` creates an `ApprovalRequest` bound by fingerprint to
 (subject, actor, organization, action, resource, value) and returns its id as
-an obligation. After a human approves (`nexum approvals approve`), the agent
-retries the identical request with `Nexum-Approval: <id>` and a fresh proof.
+an obligation. After a human approves (`agentrelay approvals approve`), the agent
+retries the identical request with `AgentRelay-Approval: <id>` and a fresh proof.
 The gateway re-runs every check, and atomically consumes the approval (single
 use). Policy denial still overrides an approval.
 
@@ -252,7 +252,7 @@ use). Policy denial still overrides an approval.
 One event per decision, in JSONL or SQLite, hash-chained:
 `event[n].previous_event_hash = event[n-1].event_hash`. Events carry ids,
 decisions, reason codes, grant ids and policy ids — never tokens, proofs, keys
-or request payloads. `nexum audit verify` detects modification, deletion and
+or request payloads. `agentrelay audit verify` detects modification, deletion and
 reordering. If the audit write fails, the decision becomes DENY.
 
 ## 12. Protocol adapters
@@ -270,9 +270,9 @@ so it and the upstream must never read them differently). MCP
 routing headers (`Mcp-Method`, `Mcp-Name`) must agree with the body. Only
 `content-type`, `accept`, `mcp-*` and `a2a-*` headers are forwarded upstream.
 
-Nexum does not reimplement MCP or A2A. The gateway works at the JSON-RPC
+AgentRelay does not reimplement MCP or A2A. The gateway works at the JSON-RPC
 message layer, which is all enforcement needs, so it does not depend on an
-MCP or A2A SDK. Agent discovery uses A2A Agent Cards (`nexum agents inspect
+MCP or A2A SDK. Agent discovery uses A2A Agent Cards (`agentrelay agents inspect
 --a2a-card`) rather than a competing format.
 
 ## 13. Neutrality test
@@ -289,12 +289,12 @@ resource, a policy and some context. "LangGraph", "AWS", the model vendor, "A2A"
 
 | Crate | Responsibility | Depends on |
 |---|---|---|
-| `nexum-core` | model, patterns, reason codes, extension traits | serde, chrono, uuid |
-| `nexum-grant` | JWS (EdDSA only), keys/JWK, grants, proofs, chain verification, trust store, replay guard | core, ed25519-dalek, sha2 |
-| `nexum-policy` | built-in PDP | core, yaml_serde |
-| `nexum-audit` | hash-chained JSONL and SQLite sinks | core, rusqlite |
-| `nexum-gateway` | config, local state, pipeline, axum server, MCP/A2A adapters | all of the above, axum, reqwest (rustls) |
-| `nexum` (cli) | `nexum` binary | gateway |
+| `agentrelay-core` | model, patterns, reason codes, extension traits | serde, chrono, uuid |
+| `agentrelay-grant` | JWS (EdDSA only), keys/JWK, grants, proofs, chain verification, trust store, replay guard | core, ed25519-dalek, sha2 |
+| `agentrelay-policy` | built-in PDP | core, yaml_serde |
+| `agentrelay-audit` | hash-chained JSONL and SQLite sinks | core, rusqlite |
+| `agentrelay-gateway` | config, local state, pipeline, axum server, MCP/A2A adapters | all of the above, axum, reqwest (rustls) |
+| `agentrelay` (cli) | `agentrelay` binary | gateway |
 
 All crates are `#![forbid(unsafe_code)]`.
 

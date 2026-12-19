@@ -7,5 +7,5 @@ criticism on ideas and code rather than people. Harassment and
 discrimination are not tolerated.
 
 Report unacceptable behavior privately to the maintainers via
-[GitHub Security Advisories](https://github.com/swaroski/nexum/security/advisories/new)
+[GitHub Security Advisories](https://github.com/swaroski/agentrelay/security/advisories/new)
 or by contacting a maintainer directly. Reports are handled confidentially.

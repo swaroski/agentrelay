@@ -1,6 +1,6 @@
 # Keys are placeholders: the eval sandbox replaces the calling
 # organization's keys with an ephemeral key for each scenario.
-apiVersion: nexum.dev/v1alpha1
+apiVersion: agentrelay.dev/v1alpha1
 trust_domains:
   acme.example:
     issuer: https://identity.acme.example

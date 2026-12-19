@@ -1,11 +1,11 @@
 # Security evals for Supplier ABC's gateway, from XYZ Corporation's side.
 #
-#   nexum -c abc/nexum.yaml eval run examples/cross-company/eval.yaml
+#   agentrelay -c abc/agentrelay.yaml eval run examples/cross-company/eval.yaml
 #
 # Every ALLOW scenario is also re-run under each built-in attack (replay,
 # stolen grant, expiry, wrong audience, untrusted issuer, tampering,
 # revocation, body swap), each of which must be denied.
-apiVersion: nexum.dev/v1alpha1
+apiVersion: agentrelay.dev/v1alpha1
 kind: EvalSuite
 org: xyz.com
 scenarios:

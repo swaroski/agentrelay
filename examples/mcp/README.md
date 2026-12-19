@@ -4,11 +4,11 @@ The gateway sits in front of an MCP server (Streamable HTTP, spec
 `2026-07-28`) and authorizes **every** JSON-RPC message before forwarding it.
 
 ```text
-MCP client ──POST /mcp/payments──▶ nexum ──(if ALLOW)──▶ http://payments:9000/mcp
-            Nexum-Grant, Nexum-Proof        strips Nexum-* and Authorization
+MCP client ──POST /mcp/payments──▶ agentrelay ──(if ALLOW)──▶ http://payments:9000/mcp
+            AgentRelay-Grant, AgentRelay-Proof        strips AgentRelay-* and Authorization
 ```
 
-Add to `nexum.yaml`:
+Add to `agentrelay.yaml`:
 
 ```yaml
 mcp:
@@ -43,7 +43,7 @@ they must match the body.
 
 Each request needs a fresh proof over the exact body, so the MCP client must
 sign requests — wrap its HTTP transport with
-[`nexum_client.NexumClient.post`](../python/nexum_client.py) (Python) or
-`nexum_grant::create_proof` (Rust). The end-to-end test
-`crates/nexum-gateway/tests/cross_company.rs::mcp_tool_calls_are_enforced_and_forwarded`
+[`agentrelay_client.AgentRelayClient.post`](../python/agentrelay_client.py) (Python) or
+`agentrelay_grant::create_proof` (Rust). The end-to-end test
+`crates/agentrelay-gateway/tests/cross_company.rs::mcp_tool_calls_are_enforced_and_forwarded`
 runs this against a mock MCP server.

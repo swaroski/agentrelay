@@ -1,0 +1,25 @@
+[package]
+name = "agentrelay-sim"
+description = "AgentRelay authorization scenarios: grant minting, attacks and an in-memory decision pipeline (used by AgentRelay Eval and the browser playground)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+agentrelay-core.workspace = true
+agentrelay-grant.workspace = true
+agentrelay-policy.workspace = true
+anyhow.workspace = true
+chrono.workspace = true
+base64.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+yaml_serde.workspace = true
+
+[lints]
+workspace = true

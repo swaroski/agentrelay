@@ -1,12 +1,12 @@
 ---
 title: Trust domains and federation
-description: Every organization is its own root of trust. There is no Nexum CA.
+description: Every organization is its own root of trust. There is no AgentRelay CA.
 ---
 
 `trust.yaml` is the receiving organization's statement of whom it trusts:
 
 ```yaml
-apiVersion: nexum.dev/v1alpha1
+apiVersion: agentrelay.dev/v1alpha1
 trust_domains:
   xyz.com:
     issuer: https://identity.xyz.com
@@ -17,13 +17,13 @@ trust_domains:
 ```
 
 ABC verifies XYZ's authority with XYZ's published key, then applies **its own**
-allow/deny list and **its own** policy. Nobody, including any future Nexum
+allow/deny list and **its own** policy. Nobody, including any future AgentRelay
 service, sits in the trust path.
 
 ```bash
-nexum trust add xyz.com --issuer https://identity.xyz.com --key xyz.jwk.json \
+agentrelay trust add xyz.com --issuer https://identity.xyz.com --key xyz.jwk.json \
   --allow inventory.read --deny payment.execute
-nexum trust list
+agentrelay trust list
 ```
 
 - An organization can only vouch for agents inside its own trust domain
@@ -37,8 +37,8 @@ nexum trust list
 Takes effect on the next request, and kills every descendant grant:
 
 ```bash
-nexum agents revoke spiffe://xyz.com/agents/procurement   # NX-3001
-nexum grants revoke <jti>                                 # NX-3002
-nexum trust revoke xyz.com --reason "contract ended"     # NX-3003
-nexum trust revoke-key <kid-or-thumbprint>                # NX-3004
+agentrelay agents revoke spiffe://xyz.com/agents/procurement   # NX-3001
+agentrelay grants revoke <jti>                                 # NX-3002
+agentrelay trust revoke xyz.com --reason "contract ended"     # NX-3003
+agentrelay trust revoke-key <kid-or-thumbprint>                # NX-3004
 ```

@@ -2,9 +2,9 @@
 
 Stability labels: **experimental** (may change or disappear) → **alpha**
 (shape settling, breaking changes possible) → **beta** (breaking changes only
-with a migration path) → **stable**. All APIs are `nexum.dev/v1alpha1` today.
+with a migration path) → **stable**. All APIs are `agentrelay.dev/v1alpha1` today.
 
-Nexum is organized as product tracks around one runtime. The runtime never
+AgentRelay is organized as product tracks around one runtime. The runtime never
 depends on the others. Design and sequencing: [docs/PLATFORM.md](docs/PLATFORM.md).
 
 ## Next up
@@ -17,8 +17,8 @@ decision; the tracks below hold the longer-term list.
 1. **Identity beyond Ed25519.** SPIRE SVIDs, OIDC and RFC 8693 token exchange
    need ES256/RS256 or mTLS, which relaxes the Ed25519-only rule. Decide the
    algorithm policy, then build SPIRE JWT-SVID as the first holder proof.
-2. **crates.io names.** `nexum` and `nexum-core` belong to other projects.
-   Pick a prefix (e.g. `nexum-cli` + `nexum-authz-*`) or stay on GitHub
+2. **crates.io names.** `agentrelay` and `agentrelay-core` belong to other projects.
+   Pick a prefix (e.g. `agentrelay-cli` + `agentrelay-authz-*`) or stay on GitHub
    releases and ghcr.io only. Publishing also needs a `CARGO_REGISTRY_TOKEN`
    secret.
 3. **`unsafe` badge.** The README says "unsafe: forbidden", true for runtime
@@ -27,7 +27,7 @@ decision; the tracks below hold the longer-term list.
 
 **Credibility**
 
-4. Independent security review of `nexum-grant` (verifier, proofs) and the
+4. Independent security review of `agentrelay-grant` (verifier, proofs) and the
    gateway pipeline; publish the report.
 5. Get 10–20 external developers through the cross-company demo and the
    playground; collect where the model breaks.
@@ -70,8 +70,8 @@ decision; the tracks below hold the longer-term list.
 | REST decision API | alpha |
 | MCP enforcement proxy (2026-07-28, Streamable HTTP) | experimental |
 | A2A v1.0 JSON-RPC enforcement proxy, Agent Card export | experimental |
-| Authority tracing: `nexum.authorize` spans, semantic conventions, security events, OTLP export, `traceparent` correlation, `nexum trace inspect` | experimental |
-| Nexum Eval: `EvalSuite` DSL, `nexum eval run`, 12 built-in attacks, official suite, GitHub Action | experimental |
+| Authority tracing: `agentrelay.authorize` spans, semantic conventions, security events, OTLP export, `traceparent` correlation, `agentrelay trace inspect` | experimental |
+| AgentRelay Eval: `EvalSuite` DSL, `agentrelay eval run`, 12 built-in attacks, official suite, GitHub Action | experimental |
 | Prometheus metrics | experimental |
 | Docs site, generated reason-code and CLI reference, browser playground (wasm) | experimental |
 | Administrative audit events, `policies simulate`, eval baselines | experimental |
@@ -124,7 +124,7 @@ decision; the tracks below hold the longer-term list.
 
 ## Hub
 
-* Private enterprise agent directory (Agent Cards + Nexum trust metadata).
+* Private enterprise agent directory (Agent Cards + AgentRelay trust metadata).
 * Later: federated directories where organizations publish only what they
   choose. Not an open marketplace.
 
@@ -140,4 +140,4 @@ decision; the tracks below hold the longer-term list.
 An LLM, an agent framework, an LLM-observability product, MCP/A2A
 replacements, a proprietary PKI or cryptography, a full IAM provider, a
 secrets vault, agent hosting, prompt management, model routing, or any
-requirement to use a Nexum service for authorization.
+requirement to use a AgentRelay service for authorization.
