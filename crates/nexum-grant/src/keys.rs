@@ -6,7 +6,6 @@
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use ed25519_dalek::{SigningKey, VerifyingKey};
-use rand_core::OsRng;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -96,7 +95,9 @@ struct PrivateJwk {
 
 impl KeyPair {
     pub fn generate() -> Self {
-        let signing = SigningKey::generate(&mut OsRng);
+        let mut secret = [0u8; 32];
+        getrandom::fill(&mut secret).unwrap_or_else(|e| panic!("OS randomness unavailable: {e}"));
+        let signing = SigningKey::from_bytes(&secret);
         let kid = Jwk::from_key(&signing.verifying_key(), None).thumbprint();
         Self { kid, signing }
     }

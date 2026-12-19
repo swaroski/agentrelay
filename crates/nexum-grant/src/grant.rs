@@ -165,10 +165,10 @@ pub(crate) fn check_link(
     if child.act != parent.act || !purpose_ok || !aud_ok {
         return Err(ContextEscalation);
     }
-    if let Some(p) = parent.max_value {
-        if child.max_value.is_none_or(|c| c > p) {
-            return Err(LimitEscalation);
-        }
+    if let Some(p) = parent.max_value
+        && child.max_value.is_none_or(|c| c > p)
+    {
+        return Err(LimitEscalation);
     }
     Ok(())
 }

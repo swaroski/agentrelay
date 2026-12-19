@@ -123,13 +123,13 @@ impl Policy {
         }
         for r in &self.rules {
             let c = &r.conditions;
-            if let (Some(max), Some(above)) = (c.max_value, c.value_above) {
-                if max <= above {
-                    return Err(bad(&format!(
-                        "rule {:?}: max_value <= value_above can never match",
-                        r.id.as_deref().unwrap_or(r.action.as_str())
-                    )));
-                }
+            if let (Some(max), Some(above)) = (c.max_value, c.value_above)
+                && max <= above
+            {
+                return Err(bad(&format!(
+                    "rule {:?}: max_value <= value_above can never match",
+                    r.id.as_deref().unwrap_or(r.action.as_str())
+                )));
             }
         }
         Ok(())

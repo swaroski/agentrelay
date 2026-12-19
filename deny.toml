@@ -4,6 +4,11 @@ all-features = false
 [advisories]
 version = 2
 yanked = "deny"
+# chrono is unmaintained (no vulnerability reported). Migration to time/jiff
+# is tracked in PROGRESS.md; revisit before the expiry date.
+ignore = [
+  { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained warning; migration tracked", expiry = "2027-06-30" },
+]
 
 [licenses]
 version = 2

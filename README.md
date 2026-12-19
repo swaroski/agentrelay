@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/swaroski/nexum/actions/workflows/ci.yml/badge.svg)](https://github.com/swaroski/nexum/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Rust 1.87+](https://img.shields.io/badge/rust-1.87%2B-orange.svg)](https://www.rust-lang.org)
+[![Rust 1.89+](https://img.shields.io/badge/rust-1.87%2B-orange.svg)](https://www.rust-lang.org)
 [![Status: alpha](https://img.shields.io/badge/status-v0.1%20alpha-yellow.svg)](ROADMAP.md)
 [![unsafe: forbidden](https://img.shields.io/badge/unsafe-forbidden-success.svg)](#security-model)
 

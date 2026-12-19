@@ -1031,11 +1031,11 @@ impl Runtime {
                 "spiffe://{}/agents/{role}-{}",
                 state.tenant, state.next_agent_seq
             );
-            if let Ok(id) = AgentId::parse(&candidate) {
-                if !state.agents.contains_key(&id) {
-                    agent_id = id;
-                    break;
-                }
+            if let Ok(id) = AgentId::parse(&candidate)
+                && !state.agents.contains_key(&id)
+            {
+                agent_id = id;
+                break;
             }
         }
 
@@ -1584,10 +1584,10 @@ impl Runtime {
                 reason: error.message.clone(),
                 timestamp: now,
             });
-            if let Some(id) = &agent_id {
-                if let Some(agent) = state.agents.get_mut(id) {
-                    agent.state = AgentState::Recovering;
-                }
+            if let Some(id) = &agent_id
+                && let Some(agent) = state.agents.get_mut(id)
+            {
+                agent.state = AgentState::Recovering;
             }
             push_event(
                 state,
@@ -1601,10 +1601,10 @@ impl Runtime {
         } else {
             state.plan[idx].status = StepStatus::Failed;
             release_lease(state, &requirement.name);
-            if let Some(id) = &agent_id {
-                if let Some(agent) = state.agents.get_mut(id) {
-                    agent.state = AgentState::Sleeping;
-                }
+            if let Some(id) = &agent_id
+                && let Some(agent) = state.agents.get_mut(id)
+            {
+                agent.state = AgentState::Sleeping;
             }
             state.failures.push(FailureRecord {
                 requirement: Some(requirement.name.clone()),
@@ -2138,14 +2138,13 @@ fn send_message(
             "recipient is not active".into(),
         ));
     }
-    if let Some(key) = &dedup_key {
-        if let Some(existing) = state
+    if let Some(key) = &dedup_key
+        && let Some(existing) = state
             .messages
             .iter()
             .find(|m| m.dedup_key.as_ref() == Some(key))
-        {
-            return Ok(existing.id);
-        }
+    {
+        return Ok(existing.id);
     }
     let pending = state
         .messages
@@ -2202,13 +2201,13 @@ fn deliver_messages(state: &mut SwarmState) {
         wake.push((message.id, message.recipient.clone()));
     }
     for (id, recipient) in wake {
-        if let Some(agent) = state.agents.get_mut(&recipient) {
-            if matches!(
+        if let Some(agent) = state.agents.get_mut(&recipient)
+            && matches!(
                 agent.state,
                 AgentState::Sleeping | AgentState::WaitingForMessage
-            ) {
-                agent.state = AgentState::Ready;
-            }
+            )
+        {
+            agent.state = AgentState::Ready;
         }
         push_event(
             state,

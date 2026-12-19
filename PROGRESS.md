@@ -169,6 +169,9 @@ uses the same hash chaining as the file and SQLite sinks.
   requirement workers when mixed-grant objectives appear.
 - `RuntimeError` covers runtime orchestration failures; tool failures are
   recorded in state. Keep that split when adding adapters.
+- `chrono` is flagged unmaintained by RustSec (RUSTSEC-2026-0543). It is
+  ignored in `deny.toml` with an expiry; migrate date handling to `time` or
+  `jiff` before 2027-06-30.
 - Holder private keys are serialized in `AgentRecord` for checkpoint resume.
   Redact them from exported state and move them to a key store before any
   multi-process deployment.

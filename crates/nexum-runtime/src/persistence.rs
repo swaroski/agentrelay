@@ -20,10 +20,10 @@ pub struct CheckpointStore {
 impl CheckpointStore {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, RuntimeError> {
         let path = path.as_ref();
-        if let Some(dir) = path.parent() {
-            if !dir.as_os_str().is_empty() {
-                std::fs::create_dir_all(dir).map_err(|e| RuntimeError::Storage(e.to_string()))?;
-            }
+        if let Some(dir) = path.parent()
+            && !dir.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(dir).map_err(|e| RuntimeError::Storage(e.to_string()))?;
         }
         let conn = Connection::open(path).map_err(|e| RuntimeError::Storage(e.to_string()))?;
         conn.pragma_update(None, "journal_mode", "WAL")

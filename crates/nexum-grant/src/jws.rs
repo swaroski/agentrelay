@@ -96,11 +96,10 @@ impl Unverified<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rand_core::OsRng;
 
     #[test]
     fn round_trip_and_tamper() {
-        let key = SigningKey::generate(&mut OsRng);
+        let key = crate::KeyPair::generate().signing;
         let tok = sign(&serde_json::json!({"a": 1}), "test", Some("k1"), &key).unwrap();
         let v: serde_json::Value = parse(&tok, "test")
             .unwrap()
@@ -109,7 +108,7 @@ mod tests {
         assert_eq!(v["a"], 1);
 
         // Wrong key.
-        let other = SigningKey::generate(&mut OsRng);
+        let other = crate::KeyPair::generate().signing;
         assert!(matches!(
             parse(&tok, "test")
                 .unwrap()
