@@ -11,24 +11,21 @@ use std::sync::Arc;
 
 use anyhow::{Context, bail};
 use rustls::server::WebPkiClientVerifier;
+use rustls_pki_types::pem::PemObject;
 use rustls_pki_types::{CertificateDer, PrivateKeyDer};
 
 use crate::config::TlsConfig;
 
 fn load_certs(path: &Path) -> anyhow::Result<Vec<CertificateDer<'static>>> {
-    let file = std::fs::File::open(path)
-        .with_context(|| format!("opening certificate {}", path.display()))?;
-    rustls_pemfile::certs(&mut std::io::BufReader::new(file))
+    CertificateDer::pem_file_iter(path)
+        .with_context(|| format!("opening certificate {}", path.display()))?
         .collect::<Result<Vec<_>, _>>()
         .with_context(|| format!("parsing certificate {}", path.display()))
 }
 
 fn load_key(path: &Path) -> anyhow::Result<PrivateKeyDer<'static>> {
-    let file = std::fs::File::open(path)
-        .with_context(|| format!("opening private key {}", path.display()))?;
-    rustls_pemfile::private_key(&mut std::io::BufReader::new(file))
-        .with_context(|| format!("parsing private key {}", path.display()))?
-        .ok_or_else(|| anyhow::anyhow!("no private key found in {}", path.display()))
+    PrivateKeyDer::from_pem_file(path)
+        .with_context(|| format!("parsing private key {}", path.display()))
 }
 
 /// Builds the rustls server config for `cfg`. Fails closed: any I/O or

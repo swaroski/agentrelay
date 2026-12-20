@@ -3,14 +3,14 @@
 
 #![allow(clippy::unwrap_used)]
 
-use std::io::BufReader;
 use std::sync::Arc;
 
 use agentrelay_gateway::config::TlsConfig;
 use axum::Router;
 use axum::routing::get;
 use rustls::RootCertStore;
-use rustls_pki_types::{CertificateDer, ServerName};
+use rustls_pki_types::pem::PemObject;
+use rustls_pki_types::{CertificateDer, PrivateKeyDer, ServerName};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_rustls::TlsConnector;
 
@@ -81,7 +81,8 @@ fn client_config(roots: RootCertStore, client_cert: Option<(Vec<CertificateDer<'
 }
 
 fn load_certs(path: &std::path::Path) -> Vec<CertificateDer<'static>> {
-    rustls_pemfile::certs(&mut BufReader::new(std::fs::File::open(path).unwrap()))
+    CertificateDer::pem_file_iter(path)
+        .unwrap()
         .collect::<Result<Vec<_>, _>>()
         .unwrap()
 }
@@ -162,11 +163,7 @@ async fn mtls_accepts_connections_with_a_trusted_client_certificate() {
     let mut roots = RootCertStore::empty();
     roots.add(ca.cert_der.clone()).unwrap();
     let client_certs = load_certs(&client_cert_path);
-    let client_key = rustls_pemfile::private_key(&mut BufReader::new(
-        std::fs::File::open(&client_key_path).unwrap(),
-    ))
-    .unwrap()
-    .unwrap();
+    let client_key = PrivateKeyDer::from_pem_file(&client_key_path).unwrap();
     let config = client_config(roots, Some((client_certs, client_key)));
     assert!(try_handshake(addr, config).await);
 }

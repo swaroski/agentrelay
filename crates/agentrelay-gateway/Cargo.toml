@@ -33,8 +33,7 @@ uuid.workspace = true
 yaml_serde.workspace = true
 axum-server = { version = "0.9.2", default-features = false, features = ["tls-rustls-no-provider"] }
 rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12", "logging"] }
-rustls-pemfile = "2.2.0"
-rustls-pki-types = "1.16.0"
+rustls-pki-types = { version = "1.16.0", features = ["std"] }
 cedar-policy = "4.16.0"
 
 [dev-dependencies]
