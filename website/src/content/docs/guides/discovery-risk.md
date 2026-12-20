@@ -27,7 +27,7 @@ Discovery is **passive**: it fetches Agent Cards (A2A v1.0
 `supportedInterfaces`, or v0.3 `url`) and compares their endpoints with the
 local registry. It never registers, modifies or calls the agents. `--json` for
 inventories. Kubernetes and MCP discovery are on the
-[roadmap](/agentrelay/project/roadmap/).
+[roadmap](../../project/roadmap/).
 
 ## Risk scan
 
@@ -63,4 +63,4 @@ on any HIGH finding, so it can run in CI.
 | `policy.unbounded_delegation` | LOW | no `delegation.allowed` or `max_depth` |
 | `policy.any_organization` | LOW | a policy applies to `organization: "*"` |
 | `agent.no_owner` | LOW | an active agent has no owner |
-| `activity.security_events` | HIGH / MEDIUM | recent [security events](/agentrelay/guides/observability/#security-events) per agent |
+| `activity.security_events` | HIGH / MEDIUM | recent [security events](../../guides/observability/#security-events) per agent |

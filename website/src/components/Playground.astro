@@ -71,8 +71,9 @@ delegation: { allowed: [inventory.read, pricing.read], max_depth: 2 }`;
   <div id="pg-out" class="pg-out" aria-live="polite"></div>
 </div>
 
-<script>
-const WASM = "/agentrelay/playground/agentrelay.wasm";
+<script define:vars={{ base: import.meta.env.BASE_URL }}>
+const BASE = base.endsWith("/") ? base : base + "/";
+const WASM = BASE + "playground/agentrelay.wasm";
 const $ = (id) => document.getElementById(id);
 const list = (s) => s.split(",").map((x) => x.trim()).filter(Boolean);
 let wasm;
@@ -135,7 +136,7 @@ async function run() {
     });
     if (r.error) { out.replaceChildren(el("p", { class: "pg-err", role: "alert" }, r.error)); return; }
     const d = r.decision;
-    const code = el("a", { href: "/agentrelay/errors/" + d.code.toLowerCase() + "/" }, d.code);
+    const code = el("a", { href: BASE + "errors/" + d.code.toLowerCase() + "/" }, d.code);
     out.replaceChildren(
       el("p", { class: "pg-outcome pg-" + d.outcome }, d.outcome, " ", code),
       el("p", {}, d.reason),

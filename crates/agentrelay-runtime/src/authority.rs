@@ -177,7 +177,7 @@ impl Authority {
         let key = agent.key.as_ref().ok_or(ReasonCode::ProofMissing)?;
         let body = proof_body(action, resource, value);
         let now = Utc::now().timestamp();
-        let proof = create_proof(key.pair(), leaf, &self.signing.audience, &body, now)
+        let proof = create_proof(key.pair(), leaf, &self.signing.audience, &body, now, None)
             .map_err(|_| ReasonCode::ProofInvalid)?;
         let revocations = StateRevocations { state };
         let verifier = Verifier {
@@ -197,6 +197,7 @@ impl Authority {
             &body,
             self.replay.as_ref(),
             self.signing.proof_max_age_seconds,
+            None,
         )?;
         let request = chain.to_request(
             Uuid::now_v7(),

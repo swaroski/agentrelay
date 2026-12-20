@@ -112,7 +112,7 @@ pub fn discover(paths: &[PathBuf]) -> anyhow::Result<Vec<PathBuf>> {
 pub async fn run_suite(cfg: &Config, suite_name: &str, suite: &Suite) -> Vec<ScenarioResult> {
     let mut out = Vec::new();
     for s in expand(suite) {
-        let observed = match Sandbox::new(cfg, &suite.org) {
+        let observed = match Sandbox::new(cfg, &suite.org).await {
             Ok(sb) => sb.exercise(&s).await,
             Err(e) => Err(e),
         };
@@ -169,7 +169,7 @@ impl Drop for Sandbox {
 }
 
 impl Sandbox {
-    fn new(cfg: &Config, org: &TrustDomain) -> anyhow::Result<Self> {
+    async fn new(cfg: &Config, org: &TrustDomain) -> anyhow::Result<Self> {
         let mut trust = crate::load_trust(&cfg.trust.file)?;
         let domain = trust
             .trust_domains
@@ -189,9 +189,10 @@ impl Sandbox {
         cfg.audit.provider = "sqlite".into();
         cfg.audit.path = ":memory:".into();
         // Upstreams stay configured for normalization but are never called.
-        let built = std::fs::write(&cfg.trust.file, yaml_serde::to_string(&trust)?)
-            .map_err(anyhow::Error::from)
-            .and_then(|()| crate::build(&cfg));
+        let built = match std::fs::write(&cfg.trust.file, yaml_serde::to_string(&trust)?) {
+            Ok(()) => crate::build(&cfg).await,
+            Err(e) => Err(e.into()),
+        };
         match built {
             Ok(state) => Ok(Sandbox {
                 dir,

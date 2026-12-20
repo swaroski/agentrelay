@@ -2,17 +2,19 @@
 
 #![forbid(unsafe_code)]
 
+mod bundle;
 mod grant;
 pub mod jws;
 mod keys;
 mod trust;
 mod verify;
 
+pub use bundle::{BUNDLE_TYP, BundleFile, BundleManifest, check_files, sign_bundle, verify_bundle};
 pub use grant::{
     Actor, Confirmation, DelegationSpec, GRANT_TYP, GrantClaims, child_claims, sign_grant,
     token_hash,
 };
-pub use keys::{Jwk, KeyPair};
+pub use keys::{Jwk, KeyPair, Signer};
 pub use trust::{DEFAULT_MAX_GRANT_TTL_SECONDS, TrustDomainConfig, TrustStore};
 pub use verify::{
     Clock, MAX_CHAIN_LEN, MemoryReplayGuard, PROOF_TYP, ProofClaims, ReplayGuard, VerifiedChain,

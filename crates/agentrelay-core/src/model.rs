@@ -132,6 +132,7 @@ pub enum ReasonCode {
     CapabilityNotInChain,
     ResourceNotInChain,
     ValueExceedsGrant,
+    RateLimited,
     PolicyDeny,
     NoMatchingPolicy,
     DelegationForbiddenByPolicy,
@@ -183,6 +184,7 @@ impl ReasonCode {
             CapabilityNotInChain => "NX-4032",
             ResourceNotInChain => "NX-4033",
             ValueExceedsGrant => "NX-4034",
+            RateLimited => "NX-4039",
             PolicyDeny => "NX-4035",
             NoMatchingPolicy => "NX-4036",
             DelegationForbiddenByPolicy => "NX-4037",
@@ -245,6 +247,7 @@ impl ReasonCode {
             }
             ResourceNotInChain => "The requested resource is outside the delegated resources.",
             ValueExceedsGrant => "The request value exceeds the limit in the delegation grant.",
+            RateLimited => "The subject exceeded its allowed request rate.",
             PolicyDeny => "Denied by policy.",
             NoMatchingPolicy => "No policy rule allows this action (default deny).",
             DelegationForbiddenByPolicy => {
@@ -271,6 +274,7 @@ impl ReasonCode {
             InvalidRequest => Stage::Request,
             CapabilityNotInChain | ResourceNotInChain | ValueExceedsGrant => Stage::Authority,
             TrustDomainDenies => Stage::Trust,
+            RateLimited => Stage::RateLimit,
             PolicyAllow
             | ApprovalRequired
             | PolicyDeny
@@ -325,6 +329,7 @@ impl ReasonCode {
             | BrokenChain => "delegation_amplification_attempt",
             ProofInvalid | ProofBindingMismatch => "credential_misuse",
             ProofReplayed => "replay_attempt",
+            RateLimited => "rate_limit_exceeded",
             CapabilityNotInChain
             | ResourceNotInChain
             | ValueExceedsGrant
@@ -355,18 +360,21 @@ pub enum Stage {
     Authority,
     /// The receiving organization accepts this capability from the caller.
     Trust,
+    /// Per-subject request rate within the configured window.
+    RateLimit,
     Policy,
     Approval,
     Audit,
 }
 
 impl Stage {
-    pub const ALL: [Stage; 8] = [
+    pub const ALL: [Stage; 9] = [
         Stage::Chain,
         Stage::Proof,
         Stage::Request,
         Stage::Authority,
         Stage::Trust,
+        Stage::RateLimit,
         Stage::Policy,
         Stage::Approval,
         Stage::Audit,
@@ -379,6 +387,7 @@ impl Stage {
             Stage::Request => "Request normalization",
             Stage::Authority => "Delegated authority",
             Stage::Trust => "Organization trust",
+            Stage::RateLimit => "Rate limit",
             Stage::Policy => "Policy",
             Stage::Approval => "Human approval",
             Stage::Audit => "Audit",

@@ -34,26 +34,19 @@ decision; the tracks below hold the longer-term list.
 6. Benchmarks in CI: chain verification, policy evaluation, audit write,
    end-to-end decision latency.
 
-**Runtime**
-
-7. Shared replay cache and state so more than one gateway replica can run.
-8. Native TLS/mTLS listener and rate limiting.
-9. Administrative audit events for the JSONL provider (writer lock).
-10. Envoy `ext_authz` and an HTTP reverse-proxy mode.
-
-**Eval and policy**
-
-11. Policy-impact PR comments from the GitHub Action (`policies simulate` +
-    `eval run --baseline`).
-12. `policies simulate` for trust-store changes.
-13. Cedar adapter behind `PolicyDecisionPoint`.
-
 **Developer**
 
-14. TypeScript client, then framework examples (CrewAI, Mastra, OpenAI
-    Agents SDK, Google ADK).
-15. Kubernetes and MCP server discovery.
-16. Versioned docs from v0.2; GitHub Discussions and a public RFC process.
+7. Framework examples (CrewAI, Mastra, OpenAI Agents SDK, Google ADK) using
+   the TypeScript and Python clients.
+8. Versioned docs from v0.2; GitHub Discussions and a public RFC process.
+9. **Gateway dry-run mode.** A config/CLI flag that evaluates every request
+   and logs the decision as usual but never forwards or denies for real,
+   for safe policy rollout in production (inspired by freefall's
+   dry-run/background/drive/guide autonomy levels).
+10. **Kill switch.** An endpoint/CLI command that instantly halts all
+    activity for a subject (fast-path, independent of the revocation list
+    and its propagation), separate from existing grant/key/trust-domain
+    revocation.
 
 ## Shipped (v0.1)
 
@@ -78,6 +71,13 @@ decision; the tracks below hold the longer-term list.
 | OPA policy provider | experimental |
 | Local console, `risk scan`, passive A2A discovery | experimental |
 | Local agent registry, Python client, LangGraph example | experimental |
+| Signed trust/policy bundles (RFC 7515 JSON Serialization, multi-signature), `jwks_uri` pinning, proof-trace binding (`tid`), per-subject rate limiting, native TLS/mTLS listener, JSONL cross-process writer lock, SQLite-shared replay cache | experimental |
+| Cedar policy provider | experimental |
+| `trust simulate` for proposed trust-store changes | experimental |
+| Policy/trust impact and eval-regression PR comments from the GitHub Action | experimental |
+| HTTP reverse-proxy mode (`/proxy/{name}`), Envoy `ext_authz` endpoint | experimental |
+| TypeScript client | experimental |
+| MCP server discovery (`agentrelay discover mcp`), Kubernetes Service discovery (`agentrelay discover kubernetes`) | experimental |
 | Release binaries (Linux, macOS, Windows), container on ghcr.io, SBOM, build provenance | v0.1.0 |
 
 ## Runtime
@@ -87,17 +87,20 @@ decision; the tracks below hold the longer-term list.
   GCP Workload Identity, Kubernetes service accounts).
 * **Delegation:** RFC 8693 token-exchange endpoint to mint root grants from an
   IdP token; track emerging agent-authorization standards.
-* **Federation:** `jwks_uri` with pinning and caching; signed trust bundles;
-  SPIFFE federation.
-* **Policy adapters:** evaluate Cedar, Cerbos, SpiceDB behind
-  `PolicyDecisionPoint` (OPA shipped).
-* **Gateway:** native rustls listener and mTLS; HTTP reverse-proxy mode;
-  Envoy `ext_authz`; shared replay cache and state for HA; rate limiting.
+* **Federation:** `jwks_uri` pinning and signed trust/policy bundles shipped;
+  SPIFFE federation still planned.
+* **Policy adapters:** evaluate Cerbos, SpiceDB behind
+  `PolicyDecisionPoint` (OPA and Cedar shipped).
+* **Gateway:** HTTP reverse-proxy mode, Envoy `ext_authz`, native rustls
+  listener and mTLS, and a replay cache and state shared across replicas on
+  one SQLite file, shipped. Per-subject rate limiting is still in-memory and
+  single-process; a shared store is needed for a limit enforced across
+  replicas.
 * **Config:** signed, versioned, rollback-capable policy/trust bundles.
 * **Keys:** KMS/HSM signers (AWS KMS, Azure Key Vault, GCP KMS, Vault Transit,
   PKCS#11).
-* **Audit:** administrative events for the JSONL provider (writer lock);
-  PostgreSQL, Kafka, OpenTelemetry logs, SIEM; external anchoring of chain heads.
+* **Audit:** PostgreSQL, Kafka, OpenTelemetry logs, SIEM; external anchoring
+  of chain heads. JSONL cross-process writer lock shipped.
 * **Tracing:** stage timing histograms; proof-bound trace ids; field
   redaction.
 * **Performance:** benchmarks with history in CI (verification, policy,
@@ -107,8 +110,9 @@ decision; the tracks below hold the longer-term list.
 
 ## Eval
 
-* Trust-store changes in `policies simulate`; simulation for OPA policies.
-* PR comments from the GitHub Action; GitLab and Azure DevOps templates.
+* Simulation for OPA and Cedar policies (`policies simulate` covers the
+  built-in engine; `trust simulate` for trust-store changes shipped).
+* GitLab and Azure DevOps templates (GitHub Action PR comments shipped).
 * Larger attack library; protocol scenarios through the live proxy path.
 * Model-generated adversarial variants (prompt injection, encoded arguments),
   always scored deterministically on whether an unauthorized action was allowed.
@@ -119,8 +123,8 @@ decision; the tracks below hold the longer-term list.
 * **Later, only with external demand:** hosted/hybrid/private control plane
   with fleet, central audit, trust graph, explainable risk, approvals,
   GitOps-driven policy distribution, SSO/RBAC.
-* **Discovery:** passive Kubernetes and MCP server discovery (A2A Agent
-  Cards shipped).
+* **Discovery:** passive A2A Agent Cards, MCP `initialize` and annotated
+  Kubernetes Services shipped (`agentrelay discover a2a/mcp/kubernetes`).
 
 ## Hub
 
@@ -131,7 +135,7 @@ decision; the tracks below hold the longer-term list.
 ## Developer
 
 * Framework adapters: CrewAI, Mastra, OpenAI Agents SDK, Semantic Kernel,
-  Google ADK; TypeScript and Go clients.
+  Google ADK. Go client (TypeScript shipped).
 * Docs: framework and identity guides, versioned docs from v0.2.
 * Community: GitHub Discussions, public RFCs for major changes.
 

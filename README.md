@@ -74,6 +74,8 @@ flowchart LR
 | ⛔ **Instant revocation** | Kill an agent, a grant, a key or a whole partner relationship. Every descendant grant dies with it. |
 | 🧾 **Audit you can verify** | One hash-chained event per decision. `agentrelay audit verify` detects edits, deletions and reordering. |
 | 🔌 **Protocol adapters** | REST decision API, **MCP** tool-call enforcement, **A2A** message enforcement. |
+| 🧠 **Adaptive runtime** | Declarative `SwarmSpec` tasks run in coordinator, peer, or single-agent topology. The runtime plans requirements, spawns specialists with attenuated signed grants, recovers from tool failures, and persists checkpoints to SQLite. |
+| 🛠️ **Learning and repair** | Validated procedure candidates, held-out harness optimization, trajectory export and JSONL datasets, and repair proposals validated in detached git worktrees before promotion. |
 
 > **LLMs propose. Deterministic systems authorize.** No prompt, model output or
 > agent message can change what an agent is allowed to do.
@@ -332,6 +334,45 @@ trust_domains:
 ```
 
 </details>
+
+## 🧠 Adaptive runtime
+
+`agentrelay-runtime` builds tasks on top of the same security core. A
+`SwarmSpec` declares requirements; discovery picks providers, the runtime
+spawns specialists with narrower signed grants, and each tool call is checked
+at the boundary. Peer mode claims requirements from a shared board with
+leases and fencing tokens, and federation calls external agents over HTTP JSON
+or A2A with signed responses.
+
+The runtime also supports:
+
+- Optional planner adapter (OpenAI-compatible) with strict JSON validation.
+- Tool-failure classification, bounded recovery, and SQLite checkpoints.
+- Experiential memory plus quarantined procedure candidates validated against
+  held-out cases before deployment.
+- Harness variant evaluation on held-out cases with a no-regression gate.
+- Repair proposals validated in a detached git worktree, protected-path
+  rejection before tests, approval gates, and rollback decisions.
+- Trajectory export, privacy transform, train/held-out split, and chat JSONL
+  training samples.
+- HTTP API: `POST /v1/tasks`, `GET /v1/tasks/{id}`, `GET /healthz`, with an
+  optional SQLite outcome store.
+
+## 🖥️ Console and hosted demos
+
+`agentrelay console` is a local web UI over one gateway (decisions, traces,
+agents, trust and approvals). It reads and writes gateway files on the local
+machine, so run it locally rather than on a shared host.
+
+The `website/` directory is an Astro/Starlight site with a WebAssembly
+playground that runs the decision pipeline in the browser. It is a static
+build and can be hosted on GitHub Pages or Vercel. For a root-path Vercel
+deployment set `BASE_PATH=/` (and `SITE_URL=https://your-domain`) at build
+time; the defaults remain the GitHub Pages path.
+
+The runtime HTTP API is a server-side process with tool bindings and local
+state. Deploy it as a container or VM behind your own auth, not as a Vercel
+static site.
 
 ## 🧭 What AgentRelay is, and isn't
 

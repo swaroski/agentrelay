@@ -74,6 +74,8 @@ fn evaluate(input: &str) -> Result<Value, String> {
             TrustDomainConfig {
                 issuer: issuer.clone(),
                 keys: vec![key.public_jwk()],
+                jwks_uri: None,
+                jwks_pin: vec![],
                 allow: i.trust.allow,
                 deny: i.trust.deny,
                 max_grant_ttl_seconds: i.trust.max_grant_ttl_seconds,

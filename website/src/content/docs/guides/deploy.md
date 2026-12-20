@@ -25,7 +25,7 @@ a ConfigMap with `agentrelay.yaml`, `trust.yaml` and `policy.yaml`, and a harden
 Deployment with health probes.
 
 - **Single replica on purpose in v0.1.** The replay cache and local state are
-  per instance; see the [threat model](/agentrelay/security/threat-model/).
+  per instance; see the [threat model](../../security/threat-model/).
 - Keep the organization signing key **out of the cluster**. The gateway only
   needs public keys to verify.
 - Use a PersistentVolumeClaim for `/data` to keep audit and state.

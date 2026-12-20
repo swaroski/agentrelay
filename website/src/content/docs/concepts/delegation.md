@@ -50,5 +50,5 @@ So a stolen grant is useless without the private key (`NX-2002`), a captured
 request cannot be replayed (`NX-2004`) or re-targeted, and an intermediary
 cannot change the body, such as the MCP tool name or the amount (`NX-2005`).
 
-Clients: `agentrelay call`, the [Python client](/agentrelay/guides/python/), or
+Clients: `agentrelay call`, the [Python client](../../guides/python/), or
 `agentrelay_grant::create_proof` in Rust.

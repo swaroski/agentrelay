@@ -31,10 +31,17 @@ mcp:                                # optional: MCP servers at /mcp/{name}
 a2a:                                # optional: A2A agents at /a2a/{name}
   supplier:
     url: http://127.0.0.1:9100/a2a/v1
+
+proxy:                              # optional: generic REST upstreams at /proxy/{name}/...
+  shop:
+    url: http://127.0.0.1:9200
+    routes:
+      "GET /items/*": shop.read     # "METHOD /path", or "METHOD /prefix/*" for a prefix match
+      "POST /items": shop.create
 ```
 
-The other files: [`trust.yaml`](/agentrelay/concepts/trust/) and
-[`policy.yaml`](/agentrelay/concepts/policy/).
+The other files: [`trust.yaml`](../../concepts/trust/) and
+[`policy.yaml`](../../concepts/policy/).
 
 ## Environment
 

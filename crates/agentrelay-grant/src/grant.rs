@@ -12,7 +12,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::keys::{Jwk, KeyPair};
+use crate::keys::{Jwk, Signer};
 use crate::{GrantError, jws};
 
 pub const GRANT_TYP: &str = "agentrelay-grant+jwt";
@@ -67,8 +67,8 @@ pub fn token_hash(token: &str) -> String {
     B64.encode(Sha256::digest(token.as_bytes()))
 }
 
-pub fn sign_grant(claims: &GrantClaims, key: &KeyPair) -> Result<String, GrantError> {
-    jws::sign(claims, GRANT_TYP, Some(&key.kid), &key.signing)
+pub fn sign_grant(claims: &GrantClaims, key: &dyn Signer) -> Result<String, GrantError> {
+    jws::sign(claims, GRANT_TYP, Some(key.kid()), key)
 }
 
 /// What a holder asks for when delegating to a child agent.

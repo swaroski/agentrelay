@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const site = dirname(dirname(fileURLToPath(import.meta.url)));
+const basePath = (process.env.BASE_PATH ?? "/agentrelay").replace(/\/+$/, "");
 const repo = dirname(site);
 const docs = join(site, "src/content/docs");
 const blob = "https://github.com/swaroski/agentrelay/blob/main";
@@ -34,6 +35,7 @@ page("project/platform.md", "Platform plan", adapt("docs/PLATFORM.md"));
 page("guides/mcp.md", "MCP tool firewall", adapt("examples/mcp/README.md"));
 page("guides/a2a.md", "A2A agent-to-agent", adapt("examples/a2a/README.md"));
 page("guides/python.md", "Python client", adapt("examples/python/README.md"));
+page("guides/typescript.md", "TypeScript client", adapt("examples/typescript/README.md"));
 page("guides/opa.md", "OPA (Rego) policies", adapt("examples/opa/README.md"));
 
 // Reason codes, from the source of truth: meaning, pipeline stage and
@@ -83,7 +85,7 @@ for (const [g, title] of Object.entries(groups)) {
   table += `\n## ${title}\n\n| Code | Name | Meaning | Security event |\n|---|---|---|---|\n`;
   for (const [name, code] of Object.entries(codes).filter(([, c]) => c[3] === g)) {
     const ev = events[name] ? `\`${events[name]}\`` : "";
-    table += `| [\`${code}\`](/agentrelay/${slug(code)}/) | \`${snake(name)}\` | ${texts[name] ?? ""} | ${ev} |\n`;
+    table += `| [\`${code}\`](${basePath}/${slug(code)}/) | \`${snake(name)}\` | ${texts[name] ?? ""} | ${ev} |\n`;
   }
 }
 page("reference/reason-codes.md", "Reason codes", table);
@@ -120,7 +122,7 @@ agentrelay audit search --decision ${outcomeOf(code)}
 agentrelay trace inspect <request-id>     # which check decided, and the delegation path
 \`\`\`
 
-See all [reason codes](/agentrelay/reference/reason-codes/).
+See all [reason codes](${basePath}/reference/reason-codes/).
 `,
   );
 }

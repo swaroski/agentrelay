@@ -159,7 +159,7 @@ pub fn decide(
             Ok(c) => c,
             Err(r) => return finish(d, Outcome::Deny, r),
         };
-        if let Err(r) = verifier.verify_proof(&c, &m.proof, &m.body, &replay, 60) {
+        if let Err(r) = verifier.verify_proof(&c, &m.proof, &m.body, &replay, 60, None) {
             d.chain = c.grants.iter().map(|g| g.sub.to_string()).collect();
             return finish(d, Outcome::Deny, r);
         }

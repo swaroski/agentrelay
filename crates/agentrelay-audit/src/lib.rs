@@ -195,26 +195,24 @@ pub trait AuditLog: Send + Sync {
 }
 
 /// One JSON object per line.
-// ponytail: appends hold a process-wide lock and fsync nothing; use the SQLite
-// sink (or ship to an external store) when durability per event matters.
+// ponytail: appends fsync nothing; use the SQLite sink (or ship to an
+// external store) when durability per event matters.
 #[derive(Debug)]
 pub struct JsonlAudit {
     path: PathBuf,
-    state: Mutex<(File, Option<AuditEvent>)>,
+    // Guards against races between threads in this process; the OS file lock
+    // taken in `append` guards against races between processes (e.g. a
+    // running gateway and a CLI admin command writing to the same file).
+    state: Mutex<File>,
 }
 
 impl JsonlAudit {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, AuditError> {
         let path = path.as_ref().to_path_buf();
-        let last = if path.exists() {
-            read_jsonl(&path)?.pop()
-        } else {
-            None
-        };
         let file = OpenOptions::new().create(true).append(true).open(&path)?;
         Ok(Self {
             path,
-            state: Mutex::new((file, last)),
+            state: Mutex::new(file),
         })
     }
 }
@@ -232,13 +230,20 @@ fn read_jsonl(path: &Path) -> Result<Vec<AuditEvent>, AuditError> {
 
 impl AuditLog for JsonlAudit {
     fn append(&self, record: AuditRecord) -> Result<AuditEvent, AuditError> {
-        let mut st = self.state.lock().map_err(|_| AuditError::Poisoned)?;
-        let event = AuditEvent::chain(record, st.1.as_ref())?;
-        let mut line = serde_json::to_vec(&event)?;
-        line.push(b'\n');
-        st.0.write_all(&line)?;
-        st.1 = Some(event.clone());
-        Ok(event)
+        let file = self.state.lock().map_err(|_| AuditError::Poisoned)?;
+        file.lock()?;
+        let result = (|| {
+            // Re-read the current tail under the lock: another process may
+            // have appended since this one last wrote.
+            let last = read_jsonl(&self.path)?.pop();
+            let event = AuditEvent::chain(record, last.as_ref())?;
+            let mut line = serde_json::to_vec(&event)?;
+            line.push(b'\n');
+            (&*file).write_all(&line)?;
+            Ok(event)
+        })();
+        file.unlock()?;
+        result
     }
 
     fn read_all(&self) -> Result<Vec<AuditEvent>, AuditError> {
@@ -438,6 +443,26 @@ mod tests {
             log.verify(),
             Err(AuditError::Tampered { seq: 3, .. })
         ));
+        std::fs::remove_file(&p).ok();
+    }
+
+    #[test]
+    fn jsonl_concurrent_writers_do_not_fork_the_chain() {
+        let p = tmp("concurrent.jsonl");
+        std::thread::scope(|scope| {
+            for i in 0..8 {
+                let p = &p;
+                scope.spawn(move || {
+                    // Each handle models a separate OS process opening its
+                    // own `File`, as the gateway and a CLI admin command do.
+                    let log = JsonlAudit::open(p).unwrap();
+                    log.append(rec(&format!("writer-{i}"))).unwrap();
+                });
+            }
+        });
+        let log = JsonlAudit::open(&p).unwrap();
+        assert_eq!(log.read_all().unwrap().len(), 8);
+        assert_eq!(log.verify().unwrap(), 8);
         std::fs::remove_file(&p).ok();
     }
 

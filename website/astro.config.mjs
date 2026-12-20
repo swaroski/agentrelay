@@ -2,8 +2,8 @@ import { defineConfig } from "astro/config";
 import starlight from "@astrojs/starlight";
 
 export default defineConfig({
-  site: "https://swaroski.github.io",
-  base: "/agentrelay",
+  site: process.env.SITE_URL ?? "https://swaroski.github.io",
+  base: process.env.BASE_PATH ?? "/agentrelay",
   integrations: [
     starlight({
       title: "AgentRelay",
@@ -22,7 +22,7 @@ export default defineConfig({
           label: "Guides",
           items: [
             "guides/evals", "guides/observability", "guides/console", "guides/discovery-risk",
-            "guides/mcp", "guides/a2a", "guides/opa", "guides/python", "guides/deploy",
+            "guides/mcp", "guides/a2a", "guides/opa", "guides/python", "guides/typescript", "guides/deploy",
           ],
         },
         { label: "Reference", items: ["reference/cli", "reference/http-api", "reference/config", "reference/reason-codes"] },

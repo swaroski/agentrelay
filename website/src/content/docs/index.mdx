@@ -9,10 +9,10 @@ hero:
     any cloud, framework, model or protocol.
   actions:
     - text: 5-minute quickstart
-      link: /agentrelay/start/quickstart/
+      link: start/quickstart/
       icon: right-arrow
     - text: How it works
-      link: /agentrelay/concepts/how-it-works/
+      link: concepts/how-it-works/
       variant: minimal
     - text: GitHub
       link: https://github.com/swaroski/agentrelay
@@ -76,7 +76,7 @@ $ agentrelay trace inspect <request-id>
 ```
 
 Whatever the model was told, the worker can only use what it was given.
-Then prove it stays that way: [`agentrelay eval run`](/agentrelay/guides/evals/) replays
+Then prove it stays that way: [`agentrelay eval run`](guides/evals/) replays
 94 attacks against your own policy in CI.
 
 <CardGrid>
@@ -108,7 +108,7 @@ Then prove it stays that way: [`agentrelay eval run`](/agentrelay/guides/evals/)
 ## Three outcomes, one rule
 
 `ALLOW`, `DENY`, or `REQUIRE_APPROVAL`, each with a stable
-[reason code](/agentrelay/reference/reason-codes/). Anything unknown, unverifiable
+[reason code](reference/reason-codes/). Anything unknown, unverifiable
 or unavailable is a `DENY`.
 
 **LLMs propose. Deterministic systems authorize.** No prompt, model output or

@@ -25,12 +25,46 @@ pub struct Config {
     /// A2A agents reachable through `/a2a/{name}`.
     #[serde(default)]
     pub a2a: BTreeMap<String, Upstream>,
+    /// Generic HTTP upstreams reachable through `/proxy/{name}/...` and
+    /// matched for the Envoy `ext_authz`-compatible `/v1/ext_authz/...`
+    /// endpoint (forwarding happens only through `/proxy`; Envoy forwards
+    /// the real request itself).
+    #[serde(default)]
+    pub proxy: BTreeMap<String, ProxyUpstream>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProxyUpstream {
+    pub url: String,
+    /// Route key `"METHOD /path"`, or `"METHOD /prefix/*"` to match any
+    /// path under `/prefix`.
+    #[serde(default)]
+    pub routes: BTreeMap<String, Capability>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ServerConfig {
     pub listen: String,
+    /// Native TLS termination. Omit to serve plain HTTP (e.g. behind a
+    /// reverse proxy that terminates TLS).
+    #[serde(default)]
+    pub tls: Option<TlsConfig>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TlsConfig {
+    /// PEM certificate chain, server leaf first.
+    pub cert: PathBuf,
+    /// PEM private key, matching `cert`.
+    pub key: PathBuf,
+    /// PEM CA bundle. When set, client certificates are required and
+    /// verified against it (mTLS); callers without one are rejected at the
+    /// TLS layer, before any AgentRelay grant is read.
+    #[serde(default)]
+    pub client_ca: Option<PathBuf>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -49,6 +83,12 @@ pub struct GatewaySettings {
     pub approval_ttl_seconds: i64,
     #[serde(default = "d1mib")]
     pub max_body_bytes: usize,
+    /// Maximum requests per subject per `rate_limit_window_seconds`, before
+    /// policy evaluation. `None` disables rate limiting.
+    #[serde(default)]
+    pub rate_limit_per_subject: Option<u32>,
+    #[serde(default = "d60")]
+    pub rate_limit_window_seconds: i64,
 }
 
 fn d30() -> i64 {
@@ -148,10 +188,12 @@ impl Config {
         }
         match (&*cfg.policy.provider, &cfg.policy.file, &cfg.policy.url) {
             ("builtin", Some(_), None) => {}
+            ("cedar", Some(_), None) => {}
             ("opa", None, Some(u)) if u.starts_with("http://") || u.starts_with("https://") => {}
             ("builtin", ..) => bail!("policy provider builtin needs `file` (and no `url`)"),
+            ("cedar", ..) => bail!("policy provider cedar needs `file` (and no `url`)"),
             ("opa", ..) => bail!("policy provider opa needs an http(s) `url` (and no `file`)"),
-            (other, ..) => bail!("unsupported policy provider {other:?} (builtin or opa)"),
+            (other, ..) => bail!("unsupported policy provider {other:?} (builtin, cedar or opa)"),
         }
         if cfg.gateway.audience.is_empty() {
             bail!("gateway.audience is required");
@@ -161,6 +203,9 @@ impl Config {
         }
         if cfg.gateway.approval_ttl_seconds <= 0 || cfg.gateway.max_body_bytes == 0 {
             bail!("approval_ttl_seconds and max_body_bytes must be > 0");
+        }
+        if cfg.gateway.rate_limit_window_seconds <= 0 {
+            bail!("rate_limit_window_seconds must be > 0");
         }
         let base = path.parent().unwrap_or(Path::new("."));
         if let Some(f) = cfg.policy.file.as_mut().filter(|f| f.is_relative()) {
@@ -173,6 +218,16 @@ impl Config {
         ] {
             if p.is_relative() {
                 *p = base.join(&*p);
+            }
+        }
+        if let Some(tls) = cfg.server.tls.as_mut() {
+            for p in [Some(&mut tls.cert), Some(&mut tls.key), tls.client_ca.as_mut()]
+                .into_iter()
+                .flatten()
+            {
+                if p.is_relative() {
+                    *p = base.join(&*p);
+                }
             }
         }
         Ok(cfg)

@@ -30,7 +30,7 @@ fn caps(v: &[&str]) -> Vec<Capability> {
     v.iter().map(|s| Capability::parse(s).unwrap()).collect()
 }
 
-fn fixture(mcp_upstream: Option<String>) -> Fixture {
+async fn fixture(mcp_upstream: Option<String>) -> Fixture {
     let dir = std::env::temp_dir().join(format!("agentrelay-it-{}", uuid::Uuid::new_v4()));
     std::fs::create_dir_all(&dir).unwrap();
     let xyz = KeyPair::generate();
@@ -84,7 +84,7 @@ delegation: { allowed: [inventory.read, pricing.read], max_depth: 2 }
     )
     .unwrap();
     let cfg = Config::load(&dir.join("agentrelay.yaml")).unwrap();
-    let state = agentrelay_gateway::build(&cfg).unwrap();
+    let state = agentrelay_gateway::build(&cfg).await.unwrap();
 
     let now = chrono::Utc::now().timestamp();
     let root_claims = GrantClaims {
@@ -162,6 +162,7 @@ async fn send(
         "abc.com",
         &body,
         chrono::Utc::now().timestamp(),
+        None,
     )
     .unwrap();
     let mut req = Request::post(path)
@@ -194,7 +195,7 @@ fn code(v: &Value) -> &str {
 
 #[tokio::test]
 async fn cross_company_scenario() {
-    let f = fixture(None);
+    let f = fixture(None).await;
     let parent = [f.root.as_str()];
     let delegated = [f.root.as_str(), f.child_grant.as_str()];
 
@@ -337,7 +338,7 @@ async fn cross_company_scenario() {
 
 #[tokio::test]
 async fn rejects_missing_and_malformed_credentials() {
-    let f = fixture(None);
+    let f = fixture(None).await;
     let read = serde_json::to_vec(
         &json!({"action": "inventory.read", "resource": "supplier://abc/sku/1"}),
     )
@@ -400,7 +401,7 @@ async fn mcp_tool_calls_are_enforced_and_forwarded() {
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
 
-    let f = fixture(Some(format!("http://{addr}/mcp")));
+    let f = fixture(Some(format!("http://{addr}/mcp"))).await;
     let call = |amount: u64| {
         json!({"jsonrpc": "2.0", "id": 7, "method": "tools/call",
         "params": {"name": "refund", "arguments": {"amount": amount, "order": "A-1"}}})
@@ -452,6 +453,7 @@ async fn mcp_tool_calls_are_enforced_and_forwarded() {
         "abc.com",
         raw,
         chrono::Utc::now().timestamp(),
+        None,
     )
     .unwrap();
     let req = Request::post("/mcp/payments")
@@ -492,7 +494,7 @@ async fn mcp_tool_calls_are_enforced_and_forwarded() {
 
 #[tokio::test]
 async fn audit_records_the_authority_trace() {
-    let f = fixture(None);
+    let f = fixture(None).await;
     let read = json!({"action": "inventory.read", "resource": "supplier://abc/sku/1"});
     let tp = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
     opentelemetry::global::set_text_map_propagator(
@@ -540,7 +542,7 @@ async fn audit_records_the_authority_trace() {
 
 #[tokio::test]
 async fn policy_simulation_replays_only_policy_decisions() {
-    let f = fixture(None);
+    let f = fixture(None).await;
     let quote =
         json!({"action": "quote.create", "resource": "supplier://abc/q/1", "value": 250000});
     send(
@@ -598,11 +600,12 @@ async fn opa_decides_after_chain_and_trust_and_fails_closed() {
     let addr = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, opa).await.unwrap() });
 
-    let f = fixture(None);
+    let f = fixture(None).await;
     let app = with_policy(
         &f._dir,
         &format!("{{ provider: opa, url: \"http://{addr}/v1/data/agentrelay/authz\" }}"),
-    );
+    )
+    .await;
 
     let read = json!({"action": "inventory.read", "resource": "supplier://abc/sku/1"});
     let (s, v, _) = send(
@@ -636,7 +639,8 @@ async fn opa_decides_after_chain_and_trust_and_fails_closed() {
     let down = with_policy(
         &f._dir,
         "{ provider: opa, url: \"http://127.0.0.1:9/v1/data/agentrelay/authz\", timeout_ms: 300 }",
-    );
+    )
+    .await;
     let (s, v, _) = send(
         &down,
         "/v1/authorize",
@@ -649,8 +653,104 @@ async fn opa_decides_after_chain_and_trust_and_fails_closed() {
     assert_eq!((s, code(&v)), (StatusCode::FORBIDDEN, "NX-5002"));
 }
 
+#[tokio::test]
+async fn cedar_decides_after_chain_and_trust_and_fails_closed() {
+    let f = fixture(None).await;
+    std::fs::write(
+        f._dir.join("policy.cedar"),
+        r#"
+permit (
+  principal,
+  action == AgentRelay::Action::"inventory.read",
+  resource
+);
+forbid (
+  principal,
+  action == AgentRelay::Action::"payment.execute",
+  resource
+);
+"#,
+    )
+    .unwrap();
+    let app = with_policy(&f._dir, "{ provider: cedar, file: policy.cedar }").await;
+
+    let read = json!({"action": "inventory.read", "resource": "supplier://abc/sku/1"});
+    let (s, v, _) = send(&app, "/v1/authorize", &[&f.root], &f.procurement, &read, &[]).await;
+    assert_eq!((s, code(&v)), (StatusCode::OK, "NX-4001"), "{v}");
+
+    // No permit matches pricing.read under this policy: fail closed to DENY.
+    let price = json!({"action": "pricing.read", "resource": "supplier://abc/sku/1"});
+    let (s, v, _) = send(&app, "/v1/authorize", &[&f.root], &f.procurement, &price, &[]).await;
+    assert_eq!((s, code(&v)), (StatusCode::FORBIDDEN, "NX-4036"), "{v}");
+
+    // The chain doesn't carry payments: Cedar is never asked.
+    let pay = json!({"action": "payment.execute", "resource": "supplier://abc/i", "value": 1});
+    let (_, v, _) = send(&app, "/v1/authorize", &[&f.root], &f.procurement, &pay, &[]).await;
+    assert_eq!(code(&v), "NX-4032");
+}
+
+fn jwks_domain(uri: Option<String>, pin: Vec<String>) -> TrustStore {
+    let mut trust_domains = std::collections::BTreeMap::new();
+    trust_domains.insert(
+        TrustDomain::parse("acme.example").unwrap(),
+        TrustDomainConfig {
+            issuer: "https://acme.example".into(),
+            keys: vec![],
+            jwks_uri: uri,
+            jwks_pin: pin,
+            allow: vec![],
+            deny: vec![],
+            max_grant_ttl_seconds: agentrelay_grant::DEFAULT_MAX_GRANT_TTL_SECONDS,
+        },
+    );
+    TrustStore {
+        api_version: agentrelay_core::API_VERSION.into(),
+        trust_domains,
+    }
+}
+
+#[tokio::test]
+async fn resolve_jwks_keeps_only_pinned_keys() {
+    let pinned = KeyPair::generate().public_jwk();
+    let mut unpinned = KeyPair::generate().public_jwk();
+    unpinned.kid = Some("unpinned".into());
+    let mut pinned_jwk = pinned.clone();
+    pinned_jwk.kid = Some("pinned".into());
+    let pin = pinned_jwk.thumbprint();
+
+    let jwks = Router::new().route(
+        "/jwks",
+        axum::routing::get(move || {
+            let keys = vec![pinned_jwk.clone(), unpinned.clone()];
+            async move { axum::Json(json!({"keys": keys})) }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, jwks).await.unwrap() });
+
+    let mut trust = jwks_domain(Some(format!("http://{addr}/jwks")), vec![pin]);
+    let http = reqwest::Client::new();
+    agentrelay_gateway::resolve_jwks(&mut trust, &http)
+        .await
+        .unwrap();
+    let kept = &trust
+        .domain(&TrustDomain::parse("acme.example").unwrap())
+        .unwrap()
+        .keys;
+    assert_eq!(kept.len(), 1);
+    assert_eq!(kept[0].kid.as_deref(), Some("pinned"));
+}
+
+#[tokio::test]
+async fn resolve_jwks_fails_closed_on_fetch_error() {
+    let mut trust = jwks_domain(Some("http://127.0.0.1:9/jwks".into()), vec!["x".into()]);
+    let http = reqwest::Client::new();
+    assert!(agentrelay_gateway::resolve_jwks(&mut trust, &http).await.is_err());
+}
+
 /// Rebuild the fixture gateway with a different `policy:` block.
-fn with_policy(dir: &std::path::Path, policy: &str) -> Router {
+async fn with_policy(dir: &std::path::Path, policy: &str) -> Router {
     let path = dir.join("agentrelay.yaml");
     let text = std::fs::read_to_string(&path).unwrap();
     let start = text.find("policy: {").unwrap();
@@ -658,6 +758,160 @@ fn with_policy(dir: &std::path::Path, policy: &str) -> Router {
     let text = format!("{}policy: {policy}{}", &text[..start], &text[end..]);
     std::fs::write(&path, text).unwrap();
     agentrelay_gateway::server::router(
-        agentrelay_gateway::build(&Config::load(&path).unwrap()).unwrap(),
+        agentrelay_gateway::build(&Config::load(&path).unwrap())
+            .await
+            .unwrap(),
     )
+}
+
+/// Rebuild the fixture gateway with a different `gateway:` block.
+async fn with_gateway_settings(dir: &std::path::Path, gateway: &str) -> Router {
+    let path = dir.join("agentrelay.yaml");
+    let text = std::fs::read_to_string(&path).unwrap();
+    let start = text.find("gateway: {").unwrap();
+    let end = start + text[start..].find('}').unwrap() + 1;
+    let text = format!("{}gateway: {gateway}{}", &text[..start], &text[end..]);
+    std::fs::write(&path, text).unwrap();
+    agentrelay_gateway::server::router(
+        agentrelay_gateway::build(&Config::load(&path).unwrap())
+            .await
+            .unwrap(),
+    )
+}
+
+#[tokio::test]
+async fn rate_limit_denies_after_the_configured_budget() {
+    let f = fixture(None).await;
+    let app = with_gateway_settings(
+        &f._dir,
+        "{ audience: abc.com, rate_limit_per_subject: 2, rate_limit_window_seconds: 60 }",
+    )
+    .await;
+    let parent = [f.root.as_str()];
+    let read = json!({"action": "inventory.read", "resource": "supplier://abc/sku/123"});
+
+    let (s, v, _) = send(&app, "/v1/authorize", &parent, &f.procurement, &read, &[]).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let (s, v, _) = send(&app, "/v1/authorize", &parent, &f.procurement, &read, &[]).await;
+    assert_eq!(s, StatusCode::OK, "{v}");
+    let (s, v, _) = send(&app, "/v1/authorize", &parent, &f.procurement, &read, &[]).await;
+    assert_eq!(s, StatusCode::FORBIDDEN, "{v}");
+    assert_eq!(code(&v), "NX-4039");
+}
+
+#[tokio::test]
+async fn http_reverse_proxy_authorizes_and_forwards_rest_calls() {
+    // Mock REST upstream that echoes the path it received.
+    let upstream = Router::new().route(
+        "/items/{*path}",
+        axum::routing::get(|axum::extract::Path(path): axum::extract::Path<String>| async move {
+            axum::Json(json!({"path": path}))
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, upstream).await.unwrap() });
+
+    let dir = std::env::temp_dir().join(format!("agentrelay-it-{}", uuid::Uuid::new_v4()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let xyz = KeyPair::generate();
+    let holder = KeyPair::generate();
+
+    std::fs::write(
+        dir.join("trust.yaml"),
+        yaml_serde::to_string(&json!({
+            "apiVersion": "agentrelay.dev/v1alpha1",
+            "trust_domains": {"xyz.com": {
+                "issuer": "https://identity.xyz.com",
+                "keys": [xyz.public_jwk()],
+                "allow": ["shop.read"]
+            }}
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("policy.yaml"),
+        r#"
+apiVersion: agentrelay.dev/v1alpha1
+kind: Policy
+id: shop-v1
+subjects: [{ organization: xyz.com }]
+rules:
+  - { action: shop.read, effect: allow }
+"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("agentrelay.yaml"),
+        format!(
+            "apiVersion: agentrelay.dev/v1alpha1\nserver: {{ listen: 127.0.0.1:0 }}\ngateway: {{ audience: abc.com }}\n\
+             policy: {{ provider: builtin, file: policy.yaml }}\naudit: {{ provider: sqlite, path: audit.db }}\n\
+             trust: {{ file: trust.yaml }}\nstate: {{ file: state.db }}\n\
+             proxy:\n  shop:\n    url: http://{addr}\n    routes:\n      \"GET /items/*\": shop.read\n"
+        ),
+    )
+    .unwrap();
+    let cfg = Config::load(&dir.join("agentrelay.yaml")).unwrap();
+    let state = agentrelay_gateway::build(&cfg).await.unwrap();
+    let app = agentrelay_gateway::server::router(state);
+
+    let now = chrono::Utc::now().timestamp();
+    let claims = GrantClaims {
+        jti: uuid::Uuid::new_v4().to_string(),
+        iss: "https://identity.xyz.com".into(),
+        sub: AgentId::parse("spiffe://xyz.com/agents/shopper").unwrap(),
+        act: None,
+        org: TrustDomain::parse("xyz.com").unwrap(),
+        aud: vec!["abc.com".into()],
+        cap: caps(&["shop.read"]),
+        res: vec![ResourcePattern::parse("http://shop/*").unwrap()],
+        dcap: vec![],
+        purpose: None,
+        iat: now,
+        nbf: now,
+        exp: now + 900,
+        mdd: 1,
+        prt: None,
+        max_value: None,
+        cnf: Confirmation {
+            jwk: holder.public_jwk(),
+        },
+    };
+    let root = sign_grant(&claims, &xyz).unwrap();
+
+    let proof = create_proof(&holder, &root, "abc.com", b"", now, None).unwrap();
+    let req = Request::get("/proxy/shop/items/42")
+        .header("agentrelay-grant", root.as_str())
+        .header("agentrelay-proof", &proof)
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let bytes = to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
+    let v: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(v["path"], "42");
+
+    // A method with no matching route is denied before ever reaching upstream.
+    let proof = create_proof(&holder, &root, "abc.com", b"", now, None).unwrap();
+    let req = Request::delete("/proxy/shop/items/42")
+        .header("agentrelay-grant", root.as_str())
+        .header("agentrelay-proof", &proof)
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::FORBIDDEN);
+
+    // Envoy ext_authz: same decision, but it never forwards anything itself.
+    let proof = create_proof(&holder, &root, "abc.com", b"", now, None).unwrap();
+    let req = Request::get("/v1/ext_authz/items/42")
+        .header("agentrelay-grant", root.as_str())
+        .header("agentrelay-proof", &proof)
+        .body(Body::empty())
+        .unwrap();
+    let resp = app.clone().oneshot(req).await.unwrap();
+    let status = resp.status();
+    let bytes = to_bytes(resp.into_body(), 1 << 20).await.unwrap();
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
 }

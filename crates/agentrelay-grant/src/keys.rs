@@ -93,6 +93,31 @@ struct PrivateJwk {
     alg: String,
 }
 
+/// Anything that can produce an Ed25519 signature over its own `kid`'s key.
+/// Lets grant/proof/bundle signing be backed by a local `KeyPair` today and a
+/// KMS/HSM (AWS KMS, Azure Key Vault, GCP KMS, Vault Transit, PKCS#11) later
+/// without changing their call sites.
+pub trait Signer {
+    fn kid(&self) -> &str;
+    fn public_jwk(&self) -> Jwk;
+    fn sign(&self, msg: &[u8]) -> ed25519_dalek::Signature;
+}
+
+impl Signer for KeyPair {
+    fn kid(&self) -> &str {
+        &self.kid
+    }
+
+    fn public_jwk(&self) -> Jwk {
+        KeyPair::public_jwk(self)
+    }
+
+    fn sign(&self, msg: &[u8]) -> ed25519_dalek::Signature {
+        use ed25519_dalek::Signer as _;
+        self.signing.sign(msg)
+    }
+}
+
 impl KeyPair {
     pub fn generate() -> Self {
         let mut secret = [0u8; 32];

@@ -14,6 +14,7 @@ use agentrelay_core::{
     AgentId, AuthorizationRequest, Capability, DelegationLink, GrantedAuthority, Outcome,
     RequestContext, ResourcePattern, Stage, TrustDomain,
 };
+use agentrelay_grant::TrustStore;
 use agentrelay_policy::PolicySet;
 use serde::Serialize;
 
@@ -112,6 +113,42 @@ fn request(e: &AuditEvent) -> Option<AuthorizationRequest> {
 }
 
 pub fn simulate(events: &[AuditEvent], current: &PolicySet, proposed: &PolicySet) -> Report {
+    run(events, Stage::Policy, |req| {
+        let a = current.evaluate(req);
+        let b = proposed.evaluate(req);
+        ((a.outcome, a.rule_id), (b.outcome, b.rule_id))
+    })
+}
+
+/// Like [`simulate`], but for a proposed trust store: only the organization
+/// trust check (stage [`Stage::Trust`]) changes, policy stays as configured.
+/// An event is only re-evaluated if it reached the trust stage (chain and
+/// delegated authority already held), mirroring the gateway's own pipeline
+/// order.
+pub fn simulate_trust(
+    events: &[AuditEvent],
+    current: &TrustStore,
+    proposed: &TrustStore,
+    policy: &PolicySet,
+) -> Report {
+    run(events, Stage::Trust, |req| {
+        let decide = |trust: &TrustStore| {
+            if !trust.accepts(&req.organization, &req.action) {
+                (Outcome::Deny, None)
+            } else {
+                let r = policy.evaluate(req);
+                (r.outcome, r.rule_id)
+            }
+        };
+        (decide(current), decide(proposed))
+    })
+}
+
+fn run(
+    events: &[AuditEvent],
+    min_stage: Stage,
+    eval: impl Fn(&AuthorizationRequest) -> ((Outcome, Option<String>), (Outcome, Option<String>)),
+) -> Report {
     let mut rep = Report::default();
     for e in events {
         let r = &e.record;
@@ -123,7 +160,7 @@ pub fn simulate(events: &[AuditEvent], current: &PolicySet, proposed: &PolicySet
             rep.insufficient_data += 1;
             continue;
         };
-        if code.stage() < Stage::Policy {
+        if code.stage() < min_stage {
             rep.decided_before_policy += 1;
             continue;
         }
@@ -132,13 +169,13 @@ pub fn simulate(events: &[AuditEvent], current: &PolicySet, proposed: &PolicySet
             continue;
         };
         rep.reevaluated += 1;
-        let (before, after) = (current.evaluate(&req), proposed.evaluate(&req));
-        if before.outcome == after.outcome {
+        let ((before, before_rule), (after, after_rule)) = eval(&req);
+        if before == after {
             rep.unchanged += 1;
             continue;
         }
         *rep.transitions
-            .entry(format!("{} → {}", before.outcome, after.outcome))
+            .entry(format!("{before} → {after}"))
             .or_default() += 1;
         rep.affected_agents.insert(req.subject.to_string());
         rep.affected_organizations
@@ -151,12 +188,87 @@ pub fn simulate(events: &[AuditEvent], current: &PolicySet, proposed: &PolicySet
             action: req.action.to_string(),
             resource: req.resource.to_string(),
             value: req.context.value,
-            widens: permissiveness(after.outcome) > permissiveness(before.outcome),
-            before: before.outcome,
-            after: after.outcome,
-            before_rule: before.rule_id,
-            after_rule: after.rule_id,
+            widens: permissiveness(after) > permissiveness(before),
+            before,
+            after,
+            before_rule,
+            after_rule,
         });
     }
     rep
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use agentrelay_audit::AuditRecord;
+
+    fn trust_denying(action: &str) -> TrustStore {
+        yaml_serde::from_str(&format!(
+            "apiVersion: agentrelay.dev/v1alpha1\ntrust_domains:\n  xyz.com:\n    issuer: https://identity.xyz.com\n    allow: [{action}]\n    deny: [{action}]\n"
+        ))
+        .unwrap()
+    }
+
+    fn trust_allowing() -> TrustStore {
+        yaml_serde::from_str(
+            "apiVersion: agentrelay.dev/v1alpha1\ntrust_domains:\n  xyz.com:\n    issuer: https://identity.xyz.com\n    allow: [payment.execute]\n",
+        )
+        .unwrap()
+    }
+
+    fn allow_everything() -> PolicySet {
+        PolicySet::from_yaml(
+            r#"
+apiVersion: agentrelay.dev/v1alpha1
+kind: Policy
+id: p
+subjects: [{ organization: xyz.com }]
+rules:
+  - { action: payment.execute, effect: allow }
+"#,
+        )
+        .unwrap()
+    }
+
+    fn decided_at_trust_event() -> AuditEvent {
+        AuditEvent {
+            seq: 0,
+            record: AuditRecord {
+                agent: Some("spiffe://xyz.com/agents/procurement".into()),
+                organization: Some("xyz.com".into()),
+                action: Some("payment.execute".into()),
+                resource: Some("supplier://abc/i/1".into()),
+                chain: vec!["spiffe://xyz.com/agents/procurement".into()],
+                decision: Some(Outcome::Deny),
+                reason_codes: vec![agentrelay_core::ReasonCode::TrustDomainDenies],
+                ..AuditRecord::new("authorization.decision")
+            },
+            previous_event_hash: "0".repeat(68),
+            event_hash: "1".repeat(64),
+        }
+    }
+
+    #[test]
+    fn a_trust_change_that_lifts_a_deny_is_reported_as_widened() {
+        let events = vec![decided_at_trust_event()];
+        let rep = simulate_trust(
+            &events,
+            &trust_denying("payment.execute"),
+            &trust_allowing(),
+            &allow_everything(),
+        );
+        assert_eq!((rep.decisions, rep.reevaluated), (1, 1));
+        assert_eq!(rep.transitions["DENY → ALLOW"], 1);
+        assert_eq!(rep.widened(), 1);
+    }
+
+    #[test]
+    fn an_unchanged_trust_store_reports_no_changes() {
+        let events = vec![decided_at_trust_event()];
+        let trust = trust_denying("payment.execute");
+        let rep = simulate_trust(&events, &trust, &trust, &allow_everything());
+        assert_eq!(rep.changes.len(), 0);
+        assert_eq!(rep.unchanged, 1);
+    }
 }

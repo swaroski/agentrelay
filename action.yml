@@ -11,6 +11,26 @@ inputs:
   paths:
     description: Eval suite files or directories, space-separated.
     default: evals
+  eval-baseline:
+    description: >-
+      Committed eval results JSON (from a prior `eval run --json`) to diff
+      this run against. Omit to skip regression reporting.
+    default: ''
+  pr-comment:
+    description: >-
+      On pull_request events, post policy/trust impact (vs the base branch)
+      and eval regressions as a sticky PR comment. Needs `pull-requests:
+      write` permission.
+    default: 'true'
+  policy-file:
+    description: Path to the policy file referenced by `config`, for the PR impact comment.
+    default: policy.yaml
+  trust-file:
+    description: Path to the trust store file referenced by `config`, for the PR impact comment.
+    default: trust.yaml
+  github-token:
+    description: Token used to post the PR comment.
+    default: ${{ github.token }}
 runs:
   using: composite
   steps:
@@ -24,10 +44,13 @@ runs:
       env:
         AGENTRELAY_CONFIG: ${{ inputs.config }}
         EVAL_PATHS: ${{ inputs.paths }}
+        EVAL_BASELINE: ${{ inputs.eval-baseline }}
       run: |
         set +e
+        baseline_flag=()
+        [ -n "$EVAL_BASELINE" ] && [ -f "$EVAL_BASELINE" ] && baseline_flag=(--baseline "$EVAL_BASELINE")
         # shellcheck disable=SC2086 # paths are intentionally word-split
-        "$RUNNER_TEMP/agentrelay/bin/agentrelay" eval run $EVAL_PATHS --json > "$RUNNER_TEMP/agentrelay-eval.json"
+        "$RUNNER_TEMP/agentrelay/bin/agentrelay" eval run $EVAL_PATHS "${baseline_flag[@]}" --json > "$RUNNER_TEMP/agentrelay-eval.json"
         status=$?
         python3 - "$RUNNER_TEMP/agentrelay-eval.json" >> "$GITHUB_STEP_SUMMARY" <<'PY'
         import json, sys
@@ -51,3 +74,76 @@ runs:
           "$RUNNER_TEMP/agentrelay/bin/agentrelay" eval run $EVAL_PATHS | grep -vE '^  PASS' || true
         fi
         exit "$status"
+    - name: Policy & trust impact vs base branch
+      if: always() && inputs.pr-comment == 'true' && github.event_name == 'pull_request'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        AGENTRELAY_CONFIG: ${{ inputs.config }}
+        POLICY_FILE: ${{ inputs.policy-file }}
+        TRUST_FILE: ${{ inputs.trust-file }}
+      run: |
+        set +e
+        AGENT="$RUNNER_TEMP/agentrelay/bin/agentrelay"
+        git fetch --no-tags --depth=1 origin "$BASE_SHA" >/dev/null 2>&1
+        BASE_POLICY="$RUNNER_TEMP/base-policy.yaml"
+        BASE_TRUST="$RUNNER_TEMP/base-trust.yaml"
+        git show "$BASE_SHA:$POLICY_FILE" > "$BASE_POLICY" 2>/dev/null
+        git show "$BASE_SHA:$TRUST_FILE" > "$BASE_TRUST" 2>/dev/null
+
+        [ -s "$BASE_POLICY" ] && "$AGENT" policies simulate "$POLICY_FILE" --current "$BASE_POLICY" --json \
+          > "$RUNNER_TEMP/policy-impact.json" 2>/dev/null
+        [ -s "$BASE_TRUST" ] && "$AGENT" trust simulate "$TRUST_FILE" --current "$BASE_TRUST" --json \
+          > "$RUNNER_TEMP/trust-impact.json" 2>/dev/null
+
+        python3 - "$RUNNER_TEMP/policy-impact.json" "$RUNNER_TEMP/trust-impact.json" "$RUNNER_TEMP/agentrelay-eval.json" \
+          > "$RUNNER_TEMP/pr-impact.md" <<'PY'
+        import json, sys
+
+        def load(p):
+            try:
+                return json.load(open(p))
+            except Exception:
+                return None
+
+        policy, trust, ev = (load(p) for p in sys.argv[1:4])
+
+        print("<!-- agentrelay-pr-impact -->")
+        print("## AgentRelay impact\n")
+
+        def section(title, rep):
+            if not rep or not rep["changes"]:
+                return False
+            widened = sum(1 for c in rep["changes"] if c["widens"])
+            print(f"**{title}**: {rep['reevaluated']} decision(s) re-evaluated, {len(rep['changes'])} changed"
+                  + (f", {widened} more permissive" if widened else "") + "\n")
+            for c in rep["changes"][:10]:
+                arrow = "more permissive" if c["widens"] else "more restrictive"
+                print(f"- `{c['agent']}` {c['action']} {c['resource']}: {c['before']} -> {c['after']} ({arrow})")
+            if len(rep["changes"]) > 10:
+                print(f"- ... {len(rep['changes']) - 10} more")
+            print()
+            return True
+
+        any_changes = section("Policy impact", policy)
+        any_changes = section("Trust impact", trust) or any_changes
+
+        if ev and ev.get("regressions"):
+            print(f"**Eval regressions** ({len(ev['regressions'])}): scenarios that passed on the baseline and now fail\n")
+            for k in ev["regressions"]:
+                print(f"- `{k}`")
+            print()
+            any_changes = True
+        elif ev is not None:
+            print("No eval regressions against the baseline.\n")
+
+        if not any_changes:
+            print("No policy or trust changes detected against the base branch.")
+        PY
+
+        if command -v gh >/dev/null 2>&1 && [ -n "$PR_NUMBER" ]; then
+          gh pr comment "$PR_NUMBER" --body-file "$RUNNER_TEMP/pr-impact.md" --edit-last
+        fi
+        exit 0

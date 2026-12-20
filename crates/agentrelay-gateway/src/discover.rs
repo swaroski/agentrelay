@@ -41,6 +41,50 @@ pub fn summarize(source: &str, card: &Value, registry: &[AgentDescriptor]) -> Di
         .as_object()
         .map(|o| o.keys().cloned().collect())
         .unwrap_or_default();
+    finalize(
+        source,
+        s(&card["name"]).unwrap_or_else(|| "(unnamed)".into()),
+        s(&card["provider"]["organization"]),
+        endpoints,
+        skills,
+        auth_schemes,
+        registry,
+    )
+}
+
+/// Summarize an MCP server from its `initialize` JSON-RPC response. MCP has
+/// no card format: this is the only self-description a server gives before
+/// any tool call, so capability names stand in for "skills" and there's no
+/// equivalent of A2A's declared auth schemes.
+pub fn summarize_mcp(source: &str, init_result: &Value, registry: &[AgentDescriptor]) -> Discovered {
+    let mut skills: Vec<String> = init_result["capabilities"]
+        .as_object()
+        .map(|o| o.keys().cloned().collect())
+        .unwrap_or_default();
+    skills.sort();
+    finalize(
+        source,
+        init_result["serverInfo"]["name"]
+            .as_str()
+            .map(str::to_owned)
+            .unwrap_or_else(|| "(unnamed)".into()),
+        None,
+        vec![source.to_owned()],
+        skills,
+        vec![],
+        registry,
+    )
+}
+
+fn finalize(
+    source: &str,
+    name: String,
+    organization: Option<String>,
+    endpoints: Vec<String>,
+    skills: Vec<String>,
+    auth_schemes: Vec<String>,
+    registry: &[AgentDescriptor],
+) -> Discovered {
     let norm = |u: &str| u.trim_end_matches('/').to_ascii_lowercase();
     let managed_as = registry
         .iter()
@@ -65,8 +109,8 @@ pub fn summarize(source: &str, card: &Value, registry: &[AgentDescriptor]) -> Di
     }
     Discovered {
         source: source.to_owned(),
-        name: s(&card["name"]).unwrap_or_else(|| "(unnamed)".into()),
-        organization: s(&card["provider"]["organization"]),
+        name,
+        organization,
         endpoints,
         skills,
         auth_schemes,
@@ -103,5 +147,14 @@ mod tests {
         let d = summarize("y", &v03, &[agent]);
         assert_eq!(d.managed_as, None);
         assert_eq!(d.findings.len(), 3);
+    }
+
+    #[test]
+    fn mcp_server_capabilities_become_skills() {
+        let init = json!({"serverInfo": {"name": "payments"}, "capabilities": {"tools": {}, "resources": {}}});
+        let d = summarize_mcp("http://10.0.0.7:9000/mcp", &init, &[]);
+        assert_eq!(d.name, "payments");
+        assert_eq!(d.skills, vec!["resources".to_string(), "tools".to_string()]);
+        assert!(d.auth_schemes.is_empty());
     }
 }

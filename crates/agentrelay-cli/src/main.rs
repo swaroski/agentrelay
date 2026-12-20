@@ -15,7 +15,8 @@ use agentrelay_core::{
 use agentrelay_gateway::config::Config;
 use agentrelay_gateway::store::State;
 use agentrelay_grant::{
-    Actor, Confirmation, DelegationSpec, GrantClaims, Jwk, KeyPair, TrustDomainConfig, TrustStore,
+    Actor, Confirmation, DelegationSpec, GrantClaims, Jwk, KeyPair, Signer, TrustDomainConfig,
+    TrustStore, check_files, sign_bundle, verify_bundle,
 };
 use anyhow::{Context, Result, bail};
 use clap::{Args, Parser, Subcommand};
@@ -65,6 +66,8 @@ enum Cmd {
     Risk(RiskCmd),
     #[command(subcommand)]
     Discover(DiscoverCmd),
+    #[command(subcommand)]
+    Bundle(BundleCmd),
     /// Call a gateway's decision API as an agent (signs a fresh proof).
     Call(CallArgs),
     #[command(subcommand)]
@@ -256,6 +259,57 @@ enum TrustCmd {
         #[arg(long)]
         reason: Option<String>,
     },
+    /// Re-evaluate recorded decisions under a proposed trust store and report
+    /// what would change.
+    Simulate {
+        /// The proposed trust store file.
+        proposed: PathBuf,
+        /// Compare against this file instead of the configured trust store
+        /// (e.g. a base branch's copy, to show what a pull request would
+        /// change).
+        #[arg(long)]
+        current: Option<PathBuf>,
+        /// Audit logs to replay (repeat). Default: this gateway's.
+        #[arg(long = "audit")]
+        audits: Vec<PathBuf>,
+        #[arg(long)]
+        json: bool,
+        /// Exit non-zero if any decision would become more permissive.
+        #[arg(long)]
+        fail_on_widen: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum BundleCmd {
+    /// Sign a manifest of files (e.g. trust.yaml, policy.yaml) for
+    /// distribution, in RFC 7515 JSON Serialization.
+    Sign {
+        files: Vec<PathBuf>,
+        #[arg(long)]
+        version: String,
+        /// Unix timestamp after which the bundle is no longer valid.
+        #[arg(long)]
+        not_after: i64,
+        /// Private key file; repeat for co-signatures.
+        #[arg(long = "key")]
+        keys: Vec<PathBuf>,
+        #[arg(short, long)]
+        out: PathBuf,
+    },
+    /// Verify a bundle's signatures, freshness and (optionally) that files
+    /// on disk still match what was signed.
+    Verify {
+        bundle: PathBuf,
+        /// JWKS file (`{"keys": [...]}`) of trusted signers.
+        #[arg(long)]
+        jwks: PathBuf,
+        #[arg(long, default_value_t = 1)]
+        min_signatures: usize,
+        /// Check the manifest's file hashes against this directory.
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -270,6 +324,10 @@ enum PoliciesCmd {
     Simulate {
         /// The proposed policy file.
         proposed: PathBuf,
+        /// Compare against this file instead of the configured policy (e.g.
+        /// a base branch's copy, to show what a pull request would change).
+        #[arg(long)]
+        current: Option<PathBuf>,
         /// Audit logs to replay (repeat). Default: this gateway's.
         #[arg(long = "audit")]
         audits: Vec<PathBuf>,
@@ -365,6 +423,26 @@ enum DiscoverCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Send a read-only MCP `initialize` request and report which servers
+    /// AgentRelay manages.
+    Mcp {
+        #[arg(required = true)]
+        urls: Vec<String>,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Discover A2A and MCP endpoints from Kubernetes Services annotated
+    /// `agentrelay.dev/discover: a2a|mcp` (optionally `agentrelay.dev/discover-url`
+    /// and `agentrelay.dev/discover-port` to override the endpoint). Shells
+    /// out to `kubectl`; read-only (`get services`), never modifies anything.
+    Kubernetes {
+        #[arg(short, long)]
+        namespace: Option<String>,
+        #[arg(short = 'A', long)]
+        all_namespaces: bool,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -450,6 +528,11 @@ async fn run(cli: Cli) -> Result<()> {
         Cmd::Discover(DiscoverCmd::A2a { urls, json }) => {
             discover_a2a(&cli.config, &urls, json).await
         }
+        Cmd::Discover(DiscoverCmd::Mcp { urls, json }) => discover_mcp(&cli.config, &urls, json).await,
+        Cmd::Discover(DiscoverCmd::Kubernetes { namespace, all_namespaces, json }) => {
+            discover_kubernetes(&cli.config, namespace.as_deref(), all_namespaces, json).await
+        }
+        Cmd::Bundle(c) => bundle(c),
         Cmd::Trace(TraceCmd::Inspect { id, audits, json }) => {
             trace_inspect(&cli.config, &id, audits, json)
         }
@@ -689,16 +772,6 @@ fn record_admin(config: &Path, mut r: agentrelay_audit::AuditRecord) -> Result<(
             return Ok(());
         }
     };
-    // MINIMAL: JSONL logs cache their tail in the gateway process, so a second
-    // writer would fork the chain. Admin events need the SQLite provider
-    // (per-append transaction); a JSONL writer lock would lift this.
-    if cfg.audit.provider != "sqlite" {
-        eprintln!(
-            "note: {} not audited (requires the sqlite audit provider)",
-            r.event_type
-        );
-        return Ok(());
-    }
     if r.operator.is_none() {
         r.operator = std::env::var("USER")
             .or_else(|_| std::env::var("USERNAME"))
@@ -824,6 +897,8 @@ fn init(a: InitArgs) -> Result<()> {
         TrustDomainConfig {
             issuer: issuer.clone(),
             keys: vec![org.public_jwk()],
+            jwks_uri: None,
+            jwks_pin: vec![],
             // Your own agents: policy below is still the gate.
             allow: vec![Capability::parse("*")?],
             deny: vec![],
@@ -1177,6 +1252,117 @@ fn grants(config: &Path, c: GrantsCmd) -> Result<()> {
 
 // ---------- trust ----------
 
+fn bundle(c: BundleCmd) -> Result<()> {
+    match c {
+        BundleCmd::Sign {
+            files,
+            version,
+            not_after,
+            keys,
+            out,
+        } => {
+            if keys.is_empty() {
+                bail!("bundle sign needs at least one --key");
+            }
+            let signers = keys.iter().map(|p| read_key(p)).collect::<Result<Vec<_>>>()?;
+            let signer_refs: Vec<&dyn Signer> =
+                signers.iter().map(|k| k as &dyn Signer).collect();
+            let json = sign_bundle(&files, &version, not_after, &signer_refs)
+                .map_err(anyhow::Error::msg)?;
+            std::fs::write(&out, json).with_context(|| format!("writing {}", out.display()))?;
+            println!("signed {} file(s) with {} key(s) -> {}", files.len(), signers.len(), out.display());
+            Ok(())
+        }
+        BundleCmd::Verify {
+            bundle,
+            jwks,
+            min_signatures,
+            dir,
+        } => {
+            #[derive(serde::Deserialize)]
+            struct Jwks {
+                keys: Vec<Jwk>,
+            }
+            let text = std::fs::read_to_string(&jwks)
+                .with_context(|| format!("reading {}", jwks.display()))?;
+            let trusted: Jwks = serde_json::from_str(&text)
+                .with_context(|| format!("{} is not a JWKS file", jwks.display()))?;
+            let json = std::fs::read_to_string(&bundle)
+                .with_context(|| format!("reading {}", bundle.display()))?;
+            let manifest = verify_bundle(&json, &trusted.keys, min_signatures, now())
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            if let Some(dir) = &dir {
+                check_files(&manifest, dir).map_err(anyhow::Error::msg)?;
+            }
+            println!(
+                "ok: version={} files={} not_after={}",
+                manifest.version,
+                manifest.files.len(),
+                manifest.not_after
+            );
+            Ok(())
+        }
+    }
+}
+
+fn print_impact_report(
+    rep: &agentrelay_gateway::simulate::Report,
+    label: &str,
+    proposed: &Path,
+    current: &Path,
+    json: bool,
+    earlier_stages: &str,
+) -> Result<()> {
+    if json {
+        println!("{}", serde_json::to_string_pretty(rep)?);
+        return Ok(());
+    }
+    println!("{label} IMPACT  {} vs {}\n", proposed.display(), current.display());
+    println!("  Decisions replayed:        {}", rep.decisions);
+    println!(
+        "  Decided before this stage: {}  ({earlier_stages}; unaffected)",
+        rep.decided_before_policy
+    );
+    println!("  Re-evaluated:              {}", rep.reevaluated);
+    println!("    unchanged                {}", rep.unchanged);
+    for (t, n) in &rep.transitions {
+        println!("    {t:<24} {n}");
+    }
+    if rep.insufficient_data > 0 {
+        println!(
+            "  Not re-evaluated:          {}  (recorded before chain/value were audited)",
+            rep.insufficient_data
+        );
+    }
+    println!(
+        "\n  Affected agents: {}   organizations: {}",
+        rep.affected_agents.len(),
+        rep.affected_organizations.len()
+    );
+    let widened = rep.widened();
+    if widened > 0 {
+        println!("\nHIGH-RISK CHANGE: {widened} recorded decision(s) would become more permissive");
+    }
+    for c in rep.changes.iter().take(20) {
+        println!(
+            "  {} {:<40} {} {}{}  {} → {}  ({} → {})",
+            if c.widens { "▲" } else { "▼" },
+            c.agent,
+            c.action,
+            c.resource,
+            c.value.map(|v| format!(" value {v}")).unwrap_or_default(),
+            c.before,
+            c.after,
+            c.before_rule.as_deref().unwrap_or("default deny"),
+            c.after_rule.as_deref().unwrap_or("default deny"),
+        );
+    }
+    if rep.changes.len() > 20 {
+        println!("  … {} more (use --json)", rep.changes.len() - 20);
+    }
+    Ok(())
+}
+
 fn trust(config: &Path, c: TrustCmd) -> Result<()> {
     let cfg = Config::load(config)?;
     match c {
@@ -1250,6 +1436,8 @@ fn trust(config: &Path, c: TrustCmd) -> Result<()> {
                 TrustDomainConfig {
                     issuer,
                     keys: vec![jwk],
+                    jwks_uri: None,
+                    jwks_pin: vec![],
                     allow: caps(&allow)?,
                     deny: caps(&deny)?,
                     max_grant_ttl_seconds: agentrelay_grant::DEFAULT_MAX_GRANT_TTL_SECONDS,
@@ -1302,6 +1490,36 @@ fn trust(config: &Path, c: TrustCmd) -> Result<()> {
                 },
             )
         }
+        TrustCmd::Simulate {
+            proposed,
+            current: current_override,
+            audits,
+            json,
+            fail_on_widen,
+        } => {
+            let current_path = current_override.unwrap_or_else(|| cfg.trust.file.clone());
+            let current = agentrelay_gateway::load_trust(&current_path)?;
+            let new = agentrelay_gateway::load_trust(&proposed)?;
+            let policy = agentrelay_gateway::load_policy(cfg.policy.builtin_file()?)?;
+            let events: Vec<_> = verified_audit_events(config, audits)?
+                .into_iter()
+                .map(|(_, e)| e)
+                .collect();
+            let rep = agentrelay_gateway::simulate::simulate_trust(&events, &current, &new, &policy);
+            let widened = rep.widened();
+            print_impact_report(
+                &rep,
+                "TRUST",
+                &proposed,
+                &current_path,
+                json,
+                "identity, proof or authority",
+            )?;
+            if fail_on_widen && widened > 0 {
+                bail!("{widened} decision(s) would become more permissive");
+            }
+            Ok(())
+        }
     }
 }
 
@@ -1322,11 +1540,15 @@ fn policies(config: &Path, c: PoliciesCmd) -> Result<()> {
         }
         PoliciesCmd::Simulate {
             proposed,
+            current: current_override,
             audits,
             json,
             fail_on_widen,
         } => {
-            let current_path = Config::load(config)?.policy.builtin_file()?.to_path_buf();
+            let current_path = match current_override {
+                Some(p) => p,
+                None => Config::load(config)?.policy.builtin_file()?.to_path_buf(),
+            };
             let current = agentrelay_gateway::load_policy(&current_path)?;
             let new = agentrelay_gateway::load_policy(&proposed)?;
             let events: Vec<_> = verified_audit_events(config, audits)?
@@ -1335,58 +1557,14 @@ fn policies(config: &Path, c: PoliciesCmd) -> Result<()> {
                 .collect();
             let rep = agentrelay_gateway::simulate::simulate(&events, &current, &new);
             let widened = rep.widened();
-            if json {
-                println!("{}", serde_json::to_string_pretty(&rep)?);
-            } else {
-                println!(
-                    "POLICY IMPACT  {} vs {}\n",
-                    proposed.display(),
-                    current_path.display()
-                );
-                println!("  Decisions replayed:        {}", rep.decisions);
-                println!(
-                    "  Decided before policy:     {}  (identity, proof, authority or trust; unaffected)",
-                    rep.decided_before_policy
-                );
-                println!("  Re-evaluated:              {}", rep.reevaluated);
-                println!("    unchanged                {}", rep.unchanged);
-                for (t, n) in &rep.transitions {
-                    println!("    {t:<24} {n}");
-                }
-                if rep.insufficient_data > 0 {
-                    println!(
-                        "  Not re-evaluated:          {}  (recorded before chain/value were audited)",
-                        rep.insufficient_data
-                    );
-                }
-                println!(
-                    "\n  Affected agents: {}   organizations: {}",
-                    rep.affected_agents.len(),
-                    rep.affected_organizations.len()
-                );
-                if widened > 0 {
-                    println!(
-                        "\nHIGH-RISK CHANGE: {widened} recorded decision(s) would become more permissive"
-                    );
-                }
-                for c in rep.changes.iter().take(20) {
-                    println!(
-                        "  {} {:<40} {} {}{}  {} → {}  ({} → {})",
-                        if c.widens { "▲" } else { "▼" },
-                        c.agent,
-                        c.action,
-                        c.resource,
-                        c.value.map(|v| format!(" value {v}")).unwrap_or_default(),
-                        c.before,
-                        c.after,
-                        c.before_rule.as_deref().unwrap_or("default deny"),
-                        c.after_rule.as_deref().unwrap_or("default deny"),
-                    );
-                }
-                if rep.changes.len() > 20 {
-                    println!("  … {} more (use --json)", rep.changes.len() - 20);
-                }
-            }
+            print_impact_report(
+                &rep,
+                "POLICY",
+                &proposed,
+                &current_path,
+                json,
+                "identity, proof, authority or trust",
+            )?;
             if fail_on_widen && widened > 0 {
                 bail!("{widened} decision(s) would become more permissive");
             }
@@ -1596,52 +1774,77 @@ fn audit(config: &Path, c: AuditCmd) -> Result<()> {
 
 // ---------- discover ----------
 
-async fn discover_a2a(config: &Path, urls: &[String], json: bool) -> Result<()> {
-    let registry = match Config::load(config) {
+fn registry(config: &Path) -> Result<Vec<AgentDescriptor>> {
+    Ok(match Config::load(config) {
         Ok(cfg) => State::open(&cfg.state.file)?.agents()?,
         Err(_) => vec![],
-    };
-    let http = reqwest::Client::builder()
+    })
+}
+
+fn discover_http_client() -> Result<reqwest::Client> {
+    Ok(reqwest::Client::builder()
         .timeout(std::time::Duration::from_secs(10))
-        .build()?;
-    let mut found = Vec::new();
-    for url in urls {
-        let card_url = if url.ends_with(".json") {
-            url.clone()
-        } else {
-            format!("{}/.well-known/agent-card.json", url.trim_end_matches('/'))
-        };
-        let fetched = async {
-            let resp = http.get(&card_url).send().await?.error_for_status()?;
-            let body = resp.bytes().await?;
-            anyhow::ensure!(body.len() <= 1 << 20, "agent card larger than 1 MiB");
-            Ok::<Value, anyhow::Error>(serde_json::from_slice(&body)?)
-        }
-        .await;
-        match fetched {
-            Ok(card) => found.push(agentrelay_gateway::discover::summarize(
-                &card_url, &card, &registry,
-            )),
-            Err(e) => eprintln!("{card_url}: {e:#}"),
-        }
-    }
+        .build()?)
+}
+
+/// Fetch an A2A Agent Card (`.well-known/agent-card.json` unless `url`
+/// already points at one). Bounded and read-only.
+async fn fetch_a2a_card(http: &reqwest::Client, url: &str) -> Result<(String, Value)> {
+    let card_url = if url.ends_with(".json") {
+        url.to_owned()
+    } else {
+        format!("{}/.well-known/agent-card.json", url.trim_end_matches('/'))
+    };
+    let resp = http.get(&card_url).send().await?.error_for_status()?;
+    let body = resp.bytes().await?;
+    anyhow::ensure!(body.len() <= 1 << 20, "agent card larger than 1 MiB");
+    Ok((card_url, serde_json::from_slice(&body)?))
+}
+
+/// Send an MCP `initialize` JSON-RPC request and return its `result`.
+/// Read-only: no tool is called.
+async fn fetch_mcp_init(http: &reqwest::Client, url: &str) -> Result<Value> {
+    let resp = http
+        .post(url)
+        .header("content-type", "application/json")
+        .header("accept", "application/json, text/event-stream")
+        .json(&serde_json::json!({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {
+                "protocolVersion": "2026-07-28",
+                "capabilities": {},
+                "clientInfo": { "name": "agentrelay-discover", "version": env!("CARGO_PKG_VERSION") },
+            }
+        }))
+        .send()
+        .await?
+        .error_for_status()?;
+    let body = resp.bytes().await?;
+    anyhow::ensure!(body.len() <= 1 << 20, "initialize response larger than 1 MiB");
+    let v: Value = serde_json::from_slice(&body)?;
+    v.get("result")
+        .cloned()
+        .ok_or_else(|| anyhow::anyhow!("no `result` in initialize response"))
+}
+
+fn print_discovered(found: &[agentrelay_gateway::discover::Discovered], json: bool, noun: &str) -> Result<()> {
     if json {
-        println!("{}", serde_json::to_string_pretty(&found)?);
+        println!("{}", serde_json::to_string_pretty(found)?);
         return Ok(());
     }
     let managed = found.iter().filter(|d| d.managed_as.is_some()).count();
     println!(
-        "{} agents discovered: {managed} managed, {} unmanaged\n",
+        "{} {noun} discovered: {managed} managed, {} unmanaged\n",
         found.len(),
         found.len() - managed
     );
-    for d in &found {
+    for d in found {
         println!(
             "{}  ({})",
             d.name,
             d.organization.as_deref().unwrap_or("unknown provider")
         );
-        println!("  card:      {}", d.source);
+        println!("  source:    {}", d.source);
         println!("  endpoints: {}", d.endpoints.join(", "));
         println!("  skills:    {}", d.skills.join(", "));
         println!(
@@ -1659,6 +1862,107 @@ async fn discover_a2a(config: &Path, urls: &[String], json: bool) -> Result<()> 
         println!();
     }
     Ok(())
+}
+
+async fn discover_a2a(config: &Path, urls: &[String], json: bool) -> Result<()> {
+    let reg = registry(config)?;
+    let http = discover_http_client()?;
+    let mut found = Vec::new();
+    for url in urls {
+        match fetch_a2a_card(&http, url).await {
+            Ok((card_url, card)) => {
+                found.push(agentrelay_gateway::discover::summarize(&card_url, &card, &reg))
+            }
+            Err(e) => eprintln!("{url}: {e:#}"),
+        }
+    }
+    print_discovered(&found, json, "agents")
+}
+
+async fn discover_mcp(config: &Path, urls: &[String], json: bool) -> Result<()> {
+    let reg = registry(config)?;
+    let http = discover_http_client()?;
+    let mut found = Vec::new();
+    for url in urls {
+        match fetch_mcp_init(&http, url).await {
+            Ok(result) => found.push(agentrelay_gateway::discover::summarize_mcp(url, &result, &reg)),
+            Err(e) => eprintln!("{url}: {e:#}"),
+        }
+    }
+    print_discovered(&found, json, "MCP servers")
+}
+
+/// `(name, namespace, kind, url)` for a Service annotated
+/// `agentrelay.dev/discover: a2a|mcp`, or `None` if it isn't annotated (or
+/// has no resolvable port and no `agentrelay.dev/discover-url` override).
+fn kube_service_endpoint(svc: &Value) -> Option<(String, String, String, String)> {
+    let annotations = &svc["metadata"]["annotations"];
+    let kind = annotations["agentrelay.dev/discover"].as_str()?.to_owned();
+    let name = svc["metadata"]["name"].as_str().unwrap_or("").to_owned();
+    let ns = svc["metadata"]["namespace"].as_str().unwrap_or("default").to_owned();
+    let url = match annotations["agentrelay.dev/discover-url"].as_str() {
+        Some(u) => u.to_owned(),
+        None => {
+            let port = annotations["agentrelay.dev/discover-port"]
+                .as_str()
+                .and_then(|p| p.parse::<u64>().ok())
+                .or_else(|| svc["spec"]["ports"][0]["port"].as_u64());
+            let Some(port) = port else {
+                eprintln!("{ns}/{name}: no port and no agentrelay.dev/discover-url");
+                return None;
+            };
+            format!("http://{name}.{ns}.svc.cluster.local:{port}")
+        }
+    };
+    Some((name, ns, kind, url))
+}
+
+/// Discover A2A and MCP endpoints from Kubernetes Services annotated
+/// `agentrelay.dev/discover: a2a|mcp`, via `kubectl get services -o json`
+/// (read-only; never modifies the cluster).
+async fn discover_kubernetes(
+    config: &Path,
+    namespace: Option<&str>,
+    all_namespaces: bool,
+    json: bool,
+) -> Result<()> {
+    let mut cmd = std::process::Command::new("kubectl");
+    cmd.args(["get", "services", "-o", "json"]);
+    if all_namespaces {
+        cmd.arg("-A");
+    } else if let Some(ns) = namespace {
+        cmd.args(["-n", ns]);
+    }
+    let out = cmd.output().context("running kubectl (is it installed and configured?)")?;
+    anyhow::ensure!(
+        out.status.success(),
+        "kubectl get services failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let list: Value = serde_json::from_slice(&out.stdout)?;
+
+    let reg = registry(config)?;
+    let http = discover_http_client()?;
+    let mut found = Vec::new();
+    for svc in list["items"].as_array().cloned().unwrap_or_default() {
+        let Some((name, ns, kind, url)) = kube_service_endpoint(&svc) else {
+            continue;
+        };
+        match kind.as_str() {
+            "a2a" => match fetch_a2a_card(&http, &url).await {
+                Ok((card_url, card)) => {
+                    found.push(agentrelay_gateway::discover::summarize(&card_url, &card, &reg))
+                }
+                Err(e) => eprintln!("{ns}/{name} ({url}): {e:#}"),
+            },
+            "mcp" => match fetch_mcp_init(&http, &url).await {
+                Ok(result) => found.push(agentrelay_gateway::discover::summarize_mcp(&url, &result, &reg)),
+                Err(e) => eprintln!("{ns}/{name} ({url}): {e:#}"),
+            },
+            other => eprintln!("{ns}/{name}: unknown agentrelay.dev/discover value {other:?} (a2a or mcp)"),
+        }
+    }
+    print_discovered(&found, json, "services")
 }
 
 // ---------- risk ----------
@@ -1945,7 +2249,7 @@ async fn call(a: CallArgs) -> Result<()> {
         body["value"] = v.into();
     }
     let body = serde_json::to_vec(&body)?;
-    let proof = agentrelay_grant::create_proof(&key, leaf_tok, &audience, &body, now())?;
+    let proof = agentrelay_grant::create_proof(&key, leaf_tok, &audience, &body, now(), None)?;
     let mut req = reqwest::Client::new()
         .post(format!("{}/v1/authorize", a.gateway.trim_end_matches('/')))
         .header("content-type", "application/json")
@@ -2077,4 +2381,55 @@ fn doctor(config: &Path) -> Result<()> {
         std::process::exit(1);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod discover_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn unannotated_service_is_skipped() {
+        let svc = json!({"metadata": {"name": "redis", "namespace": "default"}, "spec": {"ports": [{"port": 6379}]}});
+        assert!(kube_service_endpoint(&svc).is_none());
+    }
+
+    #[test]
+    fn annotated_service_derives_cluster_dns_url_from_its_port() {
+        let svc = json!({
+            "metadata": {"name": "payments", "namespace": "prod", "annotations": {"agentrelay.dev/discover": "mcp"}},
+            "spec": {"ports": [{"port": 9000}]}
+        });
+        assert_eq!(
+            kube_service_endpoint(&svc),
+            Some((
+                "payments".into(),
+                "prod".into(),
+                "mcp".into(),
+                "http://payments.prod.svc.cluster.local:9000".into()
+            ))
+        );
+    }
+
+    #[test]
+    fn explicit_url_annotation_overrides_the_derived_one() {
+        let svc = json!({
+            "metadata": {"name": "supplier", "namespace": "default", "annotations": {
+                "agentrelay.dev/discover": "a2a",
+                "agentrelay.dev/discover-url": "https://supplier.example.com/a2a",
+            }},
+            "spec": {"ports": []}
+        });
+        let (.., url) = kube_service_endpoint(&svc).unwrap();
+        assert_eq!(url, "https://supplier.example.com/a2a");
+    }
+
+    #[test]
+    fn annotated_with_no_port_and_no_override_is_skipped() {
+        let svc = json!({
+            "metadata": {"name": "headless", "namespace": "default", "annotations": {"agentrelay.dev/discover": "a2a"}},
+            "spec": {"ports": []}
+        });
+        assert!(kube_service_endpoint(&svc).is_none());
+    }
 }

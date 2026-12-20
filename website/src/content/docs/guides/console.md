@@ -18,7 +18,7 @@ Open the printed URL. The console shows:
 - **Overview:** decisions, approvals and security events in the last 24 hours;
   agents, trusted organizations and revocations.
 - **Decisions:** every audit event, including administrative ones, with a link
-  to each decision's [authority trace](/agentrelay/guides/observability/#inspect-a-decision).
+  to each decision's [authority trace](../../guides/observability/#inspect-a-decision).
 - **Agents, Trust, Policy:** the registry, trust store (with revocations) and
   policy as the gateway sees them.
 - **Approvals:** approve or reject pending requests.

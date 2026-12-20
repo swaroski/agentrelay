@@ -21,7 +21,7 @@ cargo install --locked --git https://github.com/swaroski/agentrelay --tag v0.1.0
 docker run --rm ghcr.io/swaroski/agentrelay:0.1 --version
 ```
 
-See [Deploy](/agentrelay/guides/deploy/) for Docker and Kubernetes.
+See [Deploy](../../guides/deploy/) for Docker and Kubernetes.
 
 ## One organization, one agent
 
@@ -70,4 +70,4 @@ agentrelay audit tail      # every decision so far
 agentrelay audit verify    # the hash chain is intact
 ```
 
-Next: run the [cross-company demo](/agentrelay/start/cross-company-demo/).
+Next: run the [cross-company demo](../../start/cross-company-demo/).

@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::grant::{GRANT_TYP, GrantClaims, check_link, check_self, token_hash};
-use crate::keys::KeyPair;
+use crate::keys::Signer;
 use crate::trust::TrustStore;
 use crate::{GrantError, jws};
 
@@ -37,6 +37,11 @@ pub struct ProofClaims {
     pub gh: String,
     /// base64url(SHA-256(request body)).
     pub bh: String,
+    /// W3C trace id this proof was created for, if the holder is propagating
+    /// one. Binds the holder's signature to the trace so a hop's membership
+    /// in that trace becomes verifiable, not just caller-asserted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tid: Option<String>,
 }
 
 pub fn body_hash(body: &[u8]) -> String {
@@ -44,11 +49,12 @@ pub fn body_hash(body: &[u8]) -> String {
 }
 
 pub fn create_proof(
-    holder: &KeyPair,
+    holder: &dyn Signer,
     leaf_grant: &str,
     audience: &str,
     body: &[u8],
     now: i64,
+    trace_id: Option<&str>,
 ) -> Result<String, GrantError> {
     let claims = ProofClaims {
         jti: uuid::Uuid::new_v4().to_string(),
@@ -56,8 +62,9 @@ pub fn create_proof(
         aud: audience.into(),
         gh: token_hash(leaf_grant),
         bh: body_hash(body),
+        tid: trace_id.map(str::to_owned),
     };
-    jws::sign(&claims, PROOF_TYP, None, &holder.signing)
+    jws::sign(&claims, PROOF_TYP, None, holder)
 }
 
 #[derive(Debug, Clone)]
@@ -307,6 +314,7 @@ impl Verifier<'_> {
         body: &[u8],
         replay: &dyn ReplayGuard,
         max_age: i64,
+        trace_id: Option<&str>,
     ) -> Result<(), ReasonCode> {
         let parsed = jws::parse(proof, PROOF_TYP).map_err(|e| match e {
             GrantError::UnsupportedAlgorithm => ReasonCode::UnsupportedAlgorithm,
@@ -318,6 +326,14 @@ impl Verifier<'_> {
         if claims.aud != self.audience
             || claims.gh != chain.leaf_hash
             || claims.bh != body_hash(body)
+        {
+            return Err(ReasonCode::ProofBindingMismatch);
+        }
+        // Only checked when both sides carry a trace id: absence never
+        // affects the decision, matching the caller-asserted trace context
+        // elsewhere in the pipeline.
+        if let (Some(claimed), Some(actual)) = (claims.tid.as_deref(), trace_id)
+            && claimed != actual
         {
             return Err(ReasonCode::ProofBindingMismatch);
         }

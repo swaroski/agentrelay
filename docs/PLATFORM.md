@@ -73,15 +73,15 @@ Done (backward compatible):
 | `AuditRecord.{operator, detail}` and administrative `event_type`s (`grant.issued`, `grant.delegated`, `grant.revoked`, `agent.registered`, `agent.revoked`, `trust.established`, `trust.revoked`, `key.revoked`, `approval.approved`, `approval.rejected`) on the same chain (SQLite provider) | one security timeline |
 | `policy.provider: opa` with `url`, `timeout_ms`; `policy.file` optional | external PDP |
 | `VerifiedChain::to_request` (moved from the gateway) | one place builds requests for gateway, eval and playground |
+| Signed policy/trust bundle format (`agentrelay-grant::bundle`, RFC 7515 JSON Serialization manifest, `version`, `not_after`, co-signatures; `agentrelay bundle sign`/`verify`) | GitOps and Console distribution |
+| `trust_domains.*.jwks_uri` with `jwks_pin` (RFC 7638 thumbprints), resolved at gateway startup (`agentrelay_gateway::resolve_jwks`) | federation without manual key exchange |
+| Proof claim `tid` binding the trace id (`ProofClaims.tid`, checked in `authorize_traced`) | authenticated cross-gateway correlation (section 5) |
 
 Planned:
 
 | Change | For |
 |---|---|
 | `AgentDescriptor.{source, managed, verified, last_seen}` (optional) | discovery |
-| Signed policy/trust bundle format (JWS over a tarball manifest, `version`, `not_after`, co-signatures) | GitOps and Console distribution |
-| `trust_domains.*.jwks_uri` with pinning | federation without manual key exchange |
-| Proof claim `tid` binding the trace id | authenticated cross-gateway correlation (section 5) |
 
 ## 4. Crates, modules and repositories
 
@@ -150,10 +150,11 @@ are a best-effort copy for existing observability backends. Latency lives in
 spans and metrics only, not in audit.
 
 **Correlation.** Gateways read W3C `traceparent` and record the trace id in
-audit and as the span parent. Today the trace id is **caller-asserted**:
-useful for investigation, never used in decisions. Planned: a `tid` claim in
-the proof binds the trace id to the holder's signature, so a hop's membership
-in a trace becomes verifiable.
+audit and as the span parent. The trace id is still **caller-asserted** by
+default, but a proof may carry a `tid` claim binding it to the holder's
+signature: when present, the gateway rejects a proof whose `tid` doesn't
+match the request's trace id, making that hop's membership in the trace
+verifiable rather than merely asserted.
 
 **Conventions.** `agentrelay.authorize` span; attributes `agentrelay.request.id`,
 `agentrelay.agent.id`, `agentrelay.organization.id`, `agentrelay.trust.domain`,

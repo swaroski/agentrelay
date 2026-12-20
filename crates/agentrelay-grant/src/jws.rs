@@ -6,11 +6,12 @@
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
-use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
+use ed25519_dalek::{Signature, VerifyingKey};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::GrantError;
+use crate::keys::Signer;
 
 /// Upper bound on any token we will parse, before doing any work on it.
 pub const MAX_TOKEN_LEN: usize = 16 * 1024;
@@ -28,7 +29,7 @@ pub fn sign<T: Serialize>(
     claims: &T,
     typ: &str,
     kid: Option<&str>,
-    key: &SigningKey,
+    signer: &dyn Signer,
 ) -> Result<String, GrantError> {
     let header = Header {
         alg: "EdDSA".into(),
@@ -38,7 +39,7 @@ pub fn sign<T: Serialize>(
     let h = B64.encode(serde_json::to_vec(&header).map_err(|_| GrantError::Malformed)?);
     let p = B64.encode(serde_json::to_vec(claims).map_err(|_| GrantError::Malformed)?);
     let input = format!("{h}.{p}");
-    let sig = key.sign(input.as_bytes());
+    let sig = signer.sign(input.as_bytes());
     Ok(format!("{input}.{}", B64.encode(sig.to_bytes())))
 }
 
@@ -99,20 +100,20 @@ mod tests {
 
     #[test]
     fn round_trip_and_tamper() {
-        let key = crate::KeyPair::generate().signing;
+        let key = crate::KeyPair::generate();
         let tok = sign(&serde_json::json!({"a": 1}), "test", Some("k1"), &key).unwrap();
         let v: serde_json::Value = parse(&tok, "test")
             .unwrap()
-            .verify(&key.verifying_key())
+            .verify(&key.signing.verifying_key())
             .unwrap();
         assert_eq!(v["a"], 1);
 
         // Wrong key.
-        let other = crate::KeyPair::generate().signing;
+        let other = crate::KeyPair::generate();
         assert!(matches!(
             parse(&tok, "test")
                 .unwrap()
-                .verify::<serde_json::Value>(&other.verifying_key()),
+                .verify::<serde_json::Value>(&other.signing.verifying_key()),
             Err(GrantError::InvalidSignature)
         ));
 
@@ -122,7 +123,7 @@ mod tests {
         assert!(matches!(
             parse(&forged, "test")
                 .unwrap()
-                .verify::<serde_json::Value>(&key.verifying_key()),
+                .verify::<serde_json::Value>(&key.signing.verifying_key()),
             Err(GrantError::InvalidSignature)
         ));
 

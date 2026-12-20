@@ -163,6 +163,10 @@ export default {
     why: "The chain is deeper than the policy's `delegation.max_depth`.",
     fix: "Use a shorter delegation chain.",
   },
+  "NX-4039": {
+    why: "The subject exceeded `gateway.rate_limit_per_subject` requests within `rate_limit_window_seconds`.",
+    fix: "Retry after the window elapses, or raise the configured limit if the budget is too tight for legitimate traffic.",
+  },
   "NX-5001": {
     why: "The request couldn't be normalized: malformed or ambiguous JSON (including duplicate keys), a wildcard action or resource, unknown fields, an unknown MCP server or A2A method, or routing headers that disagree with the body.",
     fix: "Send exactly one concrete action and resource in valid JSON without duplicate keys. For MCP, `Mcp-Method`/`Mcp-Name` must match the body.",
@@ -193,6 +197,8 @@ export const rationale = {
     "The presenting agent can only use authority its own grant carries. This is what stops a compromised sub-agent or a prompt-injected model from exceeding what it was given.",
   trust:
     "The receiving organization decides what it accepts from each partner. An issuer can't grant itself access the receiver never agreed to.",
+  ratelimit:
+    "Rate limiting runs per subject before policy, so a runaway or compromised agent can't burn through its budget on requests that would be denied or expensive to evaluate anyway.",
   policy:
     "Policy runs after chain authority and trust, so it can only narrow. Deny overrides, and no matching rule means deny.",
   approval:

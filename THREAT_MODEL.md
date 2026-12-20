@@ -273,11 +273,16 @@ planned console. None of these components is on the request path. Design:
 ### 27. Spoofed trace correlation
 * **Impact:** an attacker sets `traceparent` so its requests appear in someone
   else's trace, misleading an investigation.
-* **Mitigation:** the trace id is recorded as caller-asserted, never affects a
-  decision, and `agentrelay trace inspect` labels it as such. Each hop's own
-  identity, chain and decision come from the verified audit event.
-* **Residual:** until the proof binds the trace id (planned `tid` claim),
-  trace membership is a hint, not evidence.
+* **Mitigation:** the trace id is recorded as caller-asserted by default, never
+  affects a decision on its own, and `agentrelay trace inspect` labels it as
+  such. A proof may optionally carry a `tid` claim binding it to the holder's
+  signature; when present, the gateway denies (`NX-2005`) a proof whose `tid`
+  doesn't match the request's trace id, so that hop's membership becomes
+  verifiable. Each hop's own identity, chain and decision still come from the
+  verified audit event regardless.
+* **Residual:** `tid` is optional for backward compatibility, so a holder that
+  omits it still has only a caller-asserted trace id; enforcing it is a policy
+  choice, not a default.
 
 ### 28. Tampered audit used for explanations
 * **Impact:** a forged event makes `trace inspect` explain a decision that

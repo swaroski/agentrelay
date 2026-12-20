@@ -151,7 +151,7 @@ within `v1alpha1`:
 | `agentrelay.delegation.depth` | `1` | hops below the root grant |
 | `agentrelay.policy.id` | `abc-supplier-v1` | matched policy, if any |
 | `agentrelay.decision` | `ALLOW`, `DENY`, `REQUIRE_APPROVAL` | |
-| `agentrelay.reason_code` | `NX-4032` | [reason codes](/agentrelay/reference/reason-codes/) |
+| `agentrelay.reason_code` | `NX-4032` | [reason codes](../../reference/reason-codes/) |
 | `agentrelay.security_event` | `privilege_escalation_attempt` | set only for alert-worthy denials |
 
 Agent, organization and actor come from the *verified* chain, never from

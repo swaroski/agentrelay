@@ -8,6 +8,8 @@ description: The decision API, enforcement proxies, health and metrics.
 | `POST` | `/v1/authorize` | Ask for a decision |
 | `POST` | `/mcp/{server}` | Authorize an MCP JSON-RPC message, then forward it |
 | `POST` | `/a2a/{agent}` | Authorize an A2A JSON-RPC message, then forward it |
+| any | `/proxy/{name}/*` | Authorize a REST call by method and path, then forward it |
+| any | `/v1/ext_authz/*` | Envoy `ext_authz` HTTP check: decide only, never forward |
 | `GET` | `/healthz` | `ok` |
 | `GET` | `/metrics` | Prometheus text |
 
@@ -66,5 +68,19 @@ rejected (`NX-5001`).
 Denied and approval-required messages are answered by the gateway with a
 JSON-RPC error carrying the same decision body in `error.data`: code `-32001`
 for `DENY` (HTTP 403) and `-32002` for `REQUIRE_APPROVAL` (HTTP 202). The
-upstream is never called. See the [MCP](/agentrelay/guides/mcp/) and
-[A2A](/agentrelay/guides/a2a/) guides for the action mapping.
+upstream is never called. See the [MCP](../../guides/mcp/) and
+[A2A](../../guides/a2a/) guides for the action mapping.
+
+## REST reverse proxy and `ext_authz`
+
+`proxy.{name}.routes` in `agentrelay.yaml` maps `"METHOD /path"` (or
+`"METHOD /prefix/*"` for a prefix match) to a capability. `/proxy/{name}/...`
+authorizes the call against that mapping and forwards it to `proxy.{name}.url`
+on `ALLOW`, returning the same decision body as `/v1/authorize` otherwise.
+
+`/v1/ext_authz/...` makes the same decision against the merged route tables
+of every configured `proxy` upstream, but never forwards: it's built for
+Envoy's HTTP `ext_authz` filter, which calls out for a decision and then
+forwards the real request itself. Configure the filter with
+`path_prefix: /v1/ext_authz` so Envoy sends the original method and path
+here.

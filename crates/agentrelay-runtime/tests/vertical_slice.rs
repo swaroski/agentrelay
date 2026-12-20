@@ -114,6 +114,8 @@ fn signing_context() -> SigningContext {
         TrustDomainConfig {
             issuer: "https://acme.example".into(),
             keys: vec![issuer_key.public_jwk()],
+            jwks_uri: None,
+            jwks_pin: vec![],
             allow: vec![cap("research.*"), cap("analysis.*"), cap("payment.*")],
             deny: vec![],
             max_grant_ttl_seconds: 3600,

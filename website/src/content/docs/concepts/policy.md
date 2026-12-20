@@ -50,14 +50,14 @@ agentrelay policies test --agent spiffe://xyz.com/agents/procurement \
   --action quote.create --resource supplier://abc/quote/new --value 250000
 ```
 
-For attack-style regression tests in CI, use [`agentrelay eval run`](/agentrelay/guides/evals/).
+For attack-style regression tests in CI, use [`agentrelay eval run`](../../guides/evals/).
 To see what a change would have done to real traffic, replay the audit log with
-[`agentrelay policies simulate`](/agentrelay/guides/evals/#policy-simulation).
+[`agentrelay policies simulate`](../../guides/evals/#policy-simulation).
 
 ## External engines
 
-[OPA](/agentrelay/guides/opa/) can replace the built-in engine (`policy.provider:
+[OPA](../../guides/opa/) can replace the built-in engine (`policy.provider:
 opa`). Like the built-in engine it runs after chain authority and trust, so it
 can only narrow them, and any OPA failure is `DENY NX-5002`. Cedar, Cerbos and
-SpiceDB are on the [roadmap](/agentrelay/project/roadmap/), behind the same
+SpiceDB are on the [roadmap](../../project/roadmap/), behind the same
 `PolicyDecisionPoint` trait.

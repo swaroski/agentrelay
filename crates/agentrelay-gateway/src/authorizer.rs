@@ -2,7 +2,7 @@
 //! presented plus a normalized action; it returns exactly one decision and
 //! writes exactly one audit event. Every error path is a DENY.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -12,7 +12,7 @@ use agentrelay_core::{
     Obligation, Outcome, PolicyDecisionPoint, ReasonCode, RequestContext, ResourcePattern,
     resources_cover, set_covers,
 };
-use agentrelay_grant::{Clock, MemoryReplayGuard, TrustStore, Verifier};
+use agentrelay_grant::{Clock, TrustStore, Verifier};
 use chrono::{DateTime, Utc};
 use sha2::{Digest, Sha256};
 use tracing::Instrument;
@@ -98,8 +98,50 @@ pub struct Authorizer {
     pub state: Arc<State>,
     pub pdp: Arc<dyn PolicyDecisionPoint>,
     pub audit: Arc<dyn AuditLog>,
-    pub replay: MemoryReplayGuard,
     pub metrics: Metrics,
+    pub rate_limiter: RateLimiter,
+}
+
+/// Sliding-window request count per subject. In-memory and single-process:
+/// each gateway replica enforces its own limit independently.
+///
+/// MINIMAL: entries are never evicted for subjects that stop sending
+/// requests, so memory grows with the number of distinct subjects ever
+/// seen. Add an idle-eviction sweep if that becomes a problem; a shared
+/// store (e.g. Redis) is needed for a limit that holds across replicas.
+#[derive(Debug, Default)]
+pub struct RateLimiter {
+    limit: Option<u32>,
+    window_seconds: i64,
+    hits: Mutex<HashMap<String, VecDeque<i64>>>,
+}
+
+impl RateLimiter {
+    pub fn new(limit: Option<u32>, window_seconds: i64) -> Self {
+        Self {
+            limit,
+            window_seconds,
+            hits: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// Records a request for `subject` at `now` (unix seconds) and reports
+    /// whether it is within the configured limit. Always `true` when no
+    /// limit is configured.
+    pub fn check(&self, subject: &str, now: i64) -> bool {
+        let Some(limit) = self.limit else { return true };
+        let mut hits = self.hits.lock().unwrap_or_else(|p| p.into_inner());
+        let window = hits.entry(subject.to_owned()).or_default();
+        let cutoff = now - self.window_seconds;
+        while window.front().is_some_and(|&t| t <= cutoff) {
+            window.pop_front();
+        }
+        if window.len() as u32 >= limit {
+            return false;
+        }
+        window.push_back(now);
+        true
+    }
 }
 
 impl std::fmt::Debug for Authorizer {
@@ -182,7 +224,9 @@ impl Authorizer {
     ) -> AuthorizationDecision {
         let started = std::time::Instant::now();
         let request_id = Uuid::now_v7();
-        let (decision, mut record) = self.decide(request_id, presented, normalized).await;
+        let (decision, mut record) = self
+            .decide(request_id, presented, normalized, trace_id.as_deref())
+            .await;
         record.trace_id = trace_id;
         let span = tracing::Span::current();
         span.record("agentrelay.request.id", request_id.to_string());
@@ -243,6 +287,7 @@ impl Authorizer {
         request_id: Uuid,
         presented: Presented<'_>,
         normalized: Result<Normalized, ReasonCode>,
+        trace_id: Option<&str>,
     ) -> (AuthorizationDecision, AuditRecord) {
         let now = Utc::now();
         let mut record = AuditRecord {
@@ -289,8 +334,9 @@ impl Authorizer {
             &chain,
             proof,
             presented.body,
-            &self.replay,
+            self.state.as_ref(),
             self.settings.proof_max_age_seconds,
+            trace_id,
         ) {
             return (deny(&mut record, r), record);
         }
@@ -335,6 +381,11 @@ impl Authorizer {
         };
         if let Some(r) = chain_check {
             return (deny(&mut record, r), record);
+        }
+
+        // 4b. Rate limit: per-subject request budget before spending policy work.
+        if !self.rate_limiter.check(req.subject.as_str(), now.timestamp()) {
+            return (deny(&mut record, ReasonCode::RateLimited), record);
         }
 
         // 5. Policy.
@@ -410,5 +461,43 @@ impl Authorizer {
         record.decision = Some(decision.outcome);
         record.reason_codes = decision.reason_codes.clone();
         (decision, record)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn disabled_rate_limiter_always_allows() {
+        let rl = RateLimiter::new(None, 60);
+        for _ in 0..1000 {
+            assert!(rl.check("agent-1", 0));
+        }
+    }
+
+    #[test]
+    fn allows_up_to_the_limit_then_denies() {
+        let rl = RateLimiter::new(Some(3), 60);
+        assert!(rl.check("agent-1", 0));
+        assert!(rl.check("agent-1", 0));
+        assert!(rl.check("agent-1", 0));
+        assert!(!rl.check("agent-1", 0));
+    }
+
+    #[test]
+    fn limit_is_per_subject() {
+        let rl = RateLimiter::new(Some(1), 60);
+        assert!(rl.check("agent-1", 0));
+        assert!(!rl.check("agent-1", 0));
+        assert!(rl.check("agent-2", 0));
+    }
+
+    #[test]
+    fn old_hits_fall_out_of_the_window() {
+        let rl = RateLimiter::new(Some(1), 60);
+        assert!(rl.check("agent-1", 0));
+        assert!(!rl.check("agent-1", 30));
+        assert!(rl.check("agent-1", 61));
     }
 }

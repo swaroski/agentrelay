@@ -43,4 +43,4 @@ is safe to write from the CLI while the gateway runs; with `jsonl` they are
 skipped with a warning. If the audit write fails, the
 decision becomes `DENY NX-5003`.
 
-For dashboards and tracing, see [Observability](/agentrelay/guides/observability/).
+For dashboards and tracing, see [Observability](../../guides/observability/).

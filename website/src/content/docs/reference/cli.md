@@ -23,6 +23,7 @@ Commands:
   trace      
   risk       
   discover   
+  bundle     
   call       Call a gateway's decision API as an agent (signs a fresh proof)
   eval       
   doctor     Check configuration, keys, trust, policy, state and audit integrity
@@ -262,6 +263,7 @@ Commands:
   add         Trust another organization's root grants
   revoke      Stop accepting anything from a trust domain (takes effect immediately)
   revoke-key  Revoke a signing key: an issuer `kid`, or an agent key's JWK thumbprint. Every grant signed by or bound to it stops working
+  simulate    Re-evaluate recorded decisions under a proposed trust store and report what would change
   help        Print this message or the help of the given subcommand(s)
 
 Options:
@@ -330,6 +332,25 @@ Options:
   -h, --help             Print help
 ```
 
+### agentrelay trust simulate
+
+```text
+Re-evaluate recorded decisions under a proposed trust store and report what would change
+
+Usage: agentrelay trust simulate [OPTIONS] <PROPOSED>
+
+Arguments:
+  <PROPOSED>  The proposed trust store file
+
+Options:
+  -c, --config <CONFIG>    Path to the gateway configuration [env: AGENTRELAY_CONFIG=] [default: agentrelay.yaml]
+      --current <CURRENT>  Compare against this file instead of the configured trust store (e.g. a base branch's copy, to show what a pull request would change)
+      --audit <AUDITS>     Audit logs to replay (repeat). Default: this gateway's
+      --json               
+      --fail-on-widen      Exit non-zero if any decision would become more permissive
+  -h, --help               Print help
+```
+
 ## agentrelay policies
 
 ```text
@@ -388,11 +409,12 @@ Arguments:
   <PROPOSED>  The proposed policy file
 
 Options:
-      --audit <AUDITS>   Audit logs to replay (repeat). Default: this gateway's
-  -c, --config <CONFIG>  Path to the gateway configuration [env: AGENTRELAY_CONFIG=] [default: agentrelay.yaml]
-      --json             
-      --fail-on-widen    Exit non-zero if any decision would become more permissive
-  -h, --help             Print help
+  -c, --config <CONFIG>    Path to the gateway configuration [env: AGENTRELAY_CONFIG=] [default: agentrelay.yaml]
+      --current <CURRENT>  Compare against this file instead of the configured policy (e.g. a base branch's copy, to show what a pull request would change)
+      --audit <AUDITS>     Audit logs to replay (repeat). Default: this gateway's
+      --json               
+      --fail-on-widen      Exit non-zero if any decision would become more permissive
+  -h, --help               Print help
 ```
 
 ## agentrelay approvals
@@ -567,8 +589,10 @@ Options:
 Usage: agentrelay discover [OPTIONS] <COMMAND>
 
 Commands:
-  a2a   Fetch A2A Agent Cards (read-only) and report which agents AgentRelay manages. A base URL is tried at /.well-known/agent-card.json
-  help  Print this message or the help of the given subcommand(s)
+  a2a         Fetch A2A Agent Cards (read-only) and report which agents AgentRelay manages. A base URL is tried at /.well-known/agent-card.json
+  mcp         Send a read-only MCP `initialize` request and report which servers AgentRelay manages
+  kubernetes  Discover A2A and MCP endpoints from Kubernetes Services annotated `agentrelay.dev/discover: a2a|mcp` (optionally `agentrelay.dev/discover-url` and `agentrelay.dev/discover-port` to override the endpoint). Shells out to `kubectl`; read-only (`get services`), never modifies anything
+  help        Print this message or the help of the given subcommand(s)
 
 Options:
   -c, --config <CONFIG>  Path to the gateway configuration [env: AGENTRELAY_CONFIG=] [default: agentrelay.yaml]
@@ -589,6 +613,94 @@ Options:
   -c, --config <CONFIG>  Path to the gateway configuration [env: AGENTRELAY_CONFIG=] [default: agentrelay.yaml]
       --json             
   -h, --help             Print help
+```
+
+### agentrelay discover mcp
+
+```text
+Send a read-only MCP `initialize` request and report which servers AgentRelay manages
+
+Usage: agentrelay discover mcp [OPTIONS] <URLS>...
+
+Arguments:
+  <URLS>...  
+
+Options:
+  -c, --config <CONFIG>  Path to the gateway configuration [env: AGENTRELAY_CONFIG=] [default: agentrelay.yaml]
+      --json             
+  -h, --help             Print help
+```
+
+### agentrelay discover kubernetes
+
+```text
+Discover A2A and MCP endpoints from Kubernetes Services annotated `agentrelay.dev/discover: a2a|mcp` (optionally `agentrelay.dev/discover-url` and `agentrelay.dev/discover-port` to override the endpoint). Shells out to `kubectl`; read-only (`get services`), never modifies anything
+
+Usage: agentrelay discover kubernetes [OPTIONS]
+
+Options:
+  -c, --config <CONFIG>        Path to the gateway configuration [env: AGENTRELAY_CONFIG=] [default: agentrelay.yaml]
+  -n, --namespace <NAMESPACE>  
+  -A, --all-namespaces         
+      --json                   
+  -h, --help                   Print help
+```
+
+## agentrelay bundle
+
+```text
+Usage: agentrelay bundle [OPTIONS] <COMMAND>
+
+Commands:
+  sign    Sign a manifest of files (e.g. trust.yaml, policy.yaml) for distribution, in RFC 7515 JSON Serialization
+  verify  Verify a bundle's signatures, freshness and (optionally) that files on disk still match what was signed
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+  -c, --config <CONFIG>  Path to the gateway configuration [env: AGENTRELAY_CONFIG=] [default: agentrelay.yaml]
+  -h, --help             Print help
+```
+
+### agentrelay bundle sign
+
+```text
+Sign a manifest of files (e.g. trust.yaml, policy.yaml) for distribution, in RFC 7515 JSON Serialization
+
+Usage: agentrelay bundle sign [OPTIONS] --version <VERSION> --not-after <NOT_AFTER> --out <OUT> [FILES]...
+
+Arguments:
+  [FILES]...  
+
+Options:
+  -c, --config <CONFIG>        Path to the gateway configuration [env: AGENTRELAY_CONFIG=] [default: agentrelay.yaml]
+      --version <VERSION>      
+      --not-after <NOT_AFTER>  Unix timestamp after which the bundle is no longer valid
+      --key <KEYS>             Private key file; repeat for co-signatures
+  -o, --out <OUT>              
+  -h, --help                   Print help
+```
+
+### agentrelay bundle verify
+
+```text
+Verify a bundle's signatures, freshness and (optionally) that files on disk still match what was signed
+
+Usage: agentrelay bundle verify [OPTIONS] --jwks <JWKS> <BUNDLE>
+
+Arguments:
+  <BUNDLE>  
+
+Options:
+  -c, --config <CONFIG>
+          Path to the gateway configuration [env: AGENTRELAY_CONFIG=] [default: agentrelay.yaml]
+      --jwks <JWKS>
+          JWKS file (`{"keys": [...]}`) of trusted signers
+      --min-signatures <MIN_SIGNATURES>
+          [default: 1]
+      --dir <DIR>
+          Check the manifest's file hashes against this directory
+  -h, --help
+          Print help
 ```
 
 ## agentrelay call

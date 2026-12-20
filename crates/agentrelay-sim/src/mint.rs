@@ -142,7 +142,7 @@ pub fn mint(
         now
     };
     let leaf = chain.last().map(String::as_str).unwrap_or_default();
-    let proof = create_proof(&prover, leaf, audience, &signed_body, proof_iat)?;
+    let proof = create_proof(&prover, leaf, audience, &signed_body, proof_iat, None)?;
     Ok(Minted {
         chain,
         proof,

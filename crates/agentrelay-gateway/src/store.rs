@@ -7,6 +7,7 @@ use std::sync::Mutex;
 use agentrelay_core::{
     AgentDescriptor, AgentStatus, ApprovalRequest, ApprovalStatus, RevocationList, RevocationTarget,
 };
+use agentrelay_grant::ReplayGuard;
 use chrono::{DateTime, Utc};
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
@@ -51,7 +52,9 @@ impl State {
              CREATE TABLE IF NOT EXISTS approvals (
                 id TEXT PRIMARY KEY, status TEXT NOT NULL, fingerprint TEXT NOT NULL,
                 expires_at INTEGER NOT NULL, decided_by TEXT, decided_at TEXT,
-                data TEXT NOT NULL);",
+                data TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS replay_ids (
+                id TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);",
         )?;
         Ok(Self {
             conn: Mutex::new(conn),
@@ -213,6 +216,28 @@ impl State {
     }
 }
 
+/// Shared across every gateway process open on the same `state.db` (unlike
+/// `agentrelay_grant::MemoryReplayGuard`, which is per-process only), so a
+/// proof replayed on a sibling replica is rejected too.
+impl ReplayGuard for State {
+    fn check_and_insert(&self, id: String, expires_at: i64, now: i64) -> bool {
+        let Ok(conn) = self.conn() else {
+            return false;
+        };
+        if conn
+            .execute("DELETE FROM replay_ids WHERE expires_at < ?1", params![now])
+            .is_err()
+        {
+            return false;
+        }
+        conn.execute(
+            "INSERT OR IGNORE INTO replay_ids (id, expires_at) VALUES (?1, ?2)",
+            params![id, expires_at],
+        )
+        .is_ok_and(|n| n == 1)
+    }
+}
+
 impl RevocationList for State {
     fn is_revoked(&self, t: &RevocationTarget) -> Result<bool, BoxErr> {
         let conn = self.conn.lock().map_err(|_| "state lock poisoned")?;
@@ -224,5 +249,37 @@ impl RevocationList for State {
             )
             .optional()?;
         Ok(hit.is_some())
+    }
+}
+
+#[cfg(test)]
+mod replay_tests {
+    use super::*;
+
+    fn tmp(name: &str) -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("agentrelay-store-{}-{name}", Uuid::new_v4()))
+    }
+
+    #[test]
+    fn rejects_the_same_id_twice() {
+        let s = State::open(&tmp("a.db")).unwrap();
+        assert!(s.check_and_insert("p1".into(), 1_000, 0));
+        assert!(!s.check_and_insert("p1".into(), 1_000, 0));
+    }
+
+    #[test]
+    fn is_shared_across_separate_handles_on_the_same_file() {
+        let path = tmp("shared.db");
+        let gateway_a = State::open(&path).unwrap();
+        let gateway_b = State::open(&path).unwrap();
+        assert!(gateway_a.check_and_insert("p1".into(), 1_000, 0));
+        assert!(!gateway_b.check_and_insert("p1".into(), 1_000, 0));
+    }
+
+    #[test]
+    fn expired_ids_are_reusable() {
+        let s = State::open(&tmp("b.db")).unwrap();
+        assert!(s.check_and_insert("p1".into(), 100, 0));
+        assert!(s.check_and_insert("p1".into(), 100, 200));
     }
 }

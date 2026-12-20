@@ -394,57 +394,69 @@ fn proof_of_possession() {
     let replay = MemoryReplayGuard::default();
     let body = br#"{"action":"inventory.read"}"#;
 
-    let proof = create_proof(&w.child, &child, AUD, body, NOW).unwrap();
-    v.verify_proof(&verified, &proof, body, &replay, 60)
+    let proof = create_proof(&w.child, &child, AUD, body, NOW, None).unwrap();
+    v.verify_proof(&verified, &proof, body, &replay, 60, None)
         .unwrap();
     // Replayed.
     assert_eq!(
-        v.verify_proof(&verified, &proof, body, &replay, 60)
+        v.verify_proof(&verified, &proof, body, &replay, 60, None)
             .unwrap_err(),
         ReasonCode::ProofReplayed
     );
     // Stolen grant, attacker signs with their own key.
     let thief = KeyPair::generate();
-    let p = create_proof(&thief, &child, AUD, body, NOW).unwrap();
+    let p = create_proof(&thief, &child, AUD, body, NOW, None).unwrap();
     assert_eq!(
-        v.verify_proof(&verified, &p, body, &replay, 60)
+        v.verify_proof(&verified, &p, body, &replay, 60, None)
             .unwrap_err(),
         ReasonCode::ProofInvalid
     );
     // Body substituted after signing.
-    let p = create_proof(&w.child, &child, AUD, body, NOW).unwrap();
+    let p = create_proof(&w.child, &child, AUD, body, NOW, None).unwrap();
     assert_eq!(
         v.verify_proof(
             &verified,
             &p,
             br#"{"action":"payment.execute"}"#,
             &replay,
-            60
+            60,
+            None
         )
         .unwrap_err(),
         ReasonCode::ProofBindingMismatch
     );
     // Proof minted for a different gateway.
-    let p = create_proof(&w.child, &child, "other.com", body, NOW).unwrap();
+    let p = create_proof(&w.child, &child, "other.com", body, NOW, None).unwrap();
     assert_eq!(
-        v.verify_proof(&verified, &p, body, &replay, 60)
+        v.verify_proof(&verified, &p, body, &replay, 60, None)
             .unwrap_err(),
         ReasonCode::ProofBindingMismatch
     );
     // Proof bound to a different grant (token substitution).
-    let p = create_proof(&w.child, &root, AUD, body, NOW).unwrap();
+    let p = create_proof(&w.child, &root, AUD, body, NOW, None).unwrap();
     assert_eq!(
-        v.verify_proof(&verified, &p, body, &replay, 60)
+        v.verify_proof(&verified, &p, body, &replay, 60, None)
             .unwrap_err(),
         ReasonCode::ProofBindingMismatch
     );
     // Stale.
-    let p = create_proof(&w.child, &child, AUD, body, NOW - 600).unwrap();
+    let p = create_proof(&w.child, &child, AUD, body, NOW - 600, None).unwrap();
     assert_eq!(
-        v.verify_proof(&verified, &p, body, &replay, 60)
+        v.verify_proof(&verified, &p, body, &replay, 60, None)
             .unwrap_err(),
         ReasonCode::ProofStale
     );
+    // Trace id bound and mismatched.
+    let p = create_proof(&w.child, &child, AUD, body, NOW, Some("trace-a")).unwrap();
+    assert_eq!(
+        v.verify_proof(&verified, &p, body, &replay, 60, Some("trace-b"))
+            .unwrap_err(),
+        ReasonCode::ProofBindingMismatch
+    );
+    // Trace id bound and matched.
+    let p = create_proof(&w.child, &child, AUD, body, NOW, Some("trace-a")).unwrap();
+    v.verify_proof(&verified, &p, body, &replay, 60, Some("trace-a"))
+        .unwrap();
 }
 
 #[test]
@@ -455,9 +467,9 @@ fn extreme_timestamps_do_not_overflow() {
     let verified = v.verify_chain(&[&root, &child]).unwrap();
     let replay = MemoryReplayGuard::default();
     for iat in [i64::MIN, i64::MAX] {
-        let p = create_proof(&w.child, &child, AUD, b"{}", iat).unwrap();
+        let p = create_proof(&w.child, &child, AUD, b"{}", iat, None).unwrap();
         assert_eq!(
-            v.verify_proof(&verified, &p, b"{}", &replay, 60)
+            v.verify_proof(&verified, &p, b"{}", &replay, 60, None)
                 .unwrap_err(),
             ReasonCode::ProofStale
         );

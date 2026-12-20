@@ -17,7 +17,7 @@ high-impact actions. Reviews will be published here as they happen.
 | Delegation only narrows | attenuation checked on every hop of every request; property-tested |
 | Stolen grants are useless | holder-of-key grants plus a fresh, single-use proof over the exact body |
 | Receivers stay in control | per-partner allow/deny and the receiver's own policy, applied after the chain |
-| Fail closed | anything unknown, unverifiable or unavailable is DENY with a stable [reason code](/agentrelay/reference/reason-codes/) |
+| Fail closed | anything unknown, unverifiable or unavailable is DENY with a stable [reason code](../../reference/reason-codes/) |
 | Nothing unaudited | the decision becomes DENY if its hash-chained audit event can't be written |
 
 Cryptography is **Ed25519 only** (`alg: EdDSA`); `none`, HMAC and RSA are
@@ -31,7 +31,7 @@ only for `wasm32` and never runs server-side.
 ## How we test it
 
 - Negative tests and property tests for chain verification and attenuation.
-- The [official security eval suite](/agentrelay/guides/evals/): 94 attack and
+- The [official security eval suite](../../guides/evals/): 94 attack and
   boundary scenarios through the real pipeline, on every commit.
 - An end-to-end cross-company demo in CI.
 
@@ -45,7 +45,7 @@ only for `wasm32` and never runs server-side.
 
 ## Known limitations
 
-From the [threat model](/agentrelay/security/threat-model/):
+From the [threat model](../../security/threat-model/):
 
 - Replay cache and local state are per instance: run one replica per state
   store until shared state lands.

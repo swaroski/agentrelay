@@ -224,7 +224,8 @@ trust_domains:
 Organization ABC verifies XYZ's authority cryptographically with XYZ's
 published key, then applies **its own** allow/deny list and **its own**
 policy. Nobody — including a future AgentRelay SaaS — sits in the trust path.
-Static JWKS today; `jwks_uri` discovery with pinning and caching is planned.
+Static JWKS, or `jwks_uri` resolved once at gateway startup and filtered to
+keys pinned by RFC 7638 thumbprint (`trust_domains.*.jwks_pin`).
 
 ## 9. Policy
 
@@ -310,7 +311,7 @@ trust domain's JWKS, issuing with it, then removing or revoking the old one.
 ## 16. Deliberately deferred
 
 * Hosted control plane, UI, multi-tenancy, billing, marketplace.
-* Dynamic federation (`jwks_uri`, signed trust bundles, SPIFFE federation).
+* SPIFFE federation.
 * External PDP adapters (OPA, Cedar, Cerbos, SpiceDB).
 * Native TLS listener (terminate TLS in front of the gateway today).
 * Shared replay cache and state for multi-instance gateways.
