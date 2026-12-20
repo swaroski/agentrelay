@@ -127,25 +127,33 @@ mod tests {
 
     #[test]
     fn jwks_uri_without_pin_is_rejected() {
-        assert!(domain(Some("https://acme.example/jwks"), vec![], vec![])
-            .validate()
-            .is_err());
+        assert!(
+            domain(Some("https://acme.example/jwks"), vec![], vec![])
+                .validate()
+                .is_err()
+        );
     }
 
     #[test]
     fn jwks_pin_without_uri_is_rejected() {
         let jwk = crate::keys::KeyPair::generate().public_jwk();
-        assert!(domain(None, vec!["abc".into()], vec![jwk])
-            .validate()
-            .is_err());
+        assert!(
+            domain(None, vec!["abc".into()], vec![jwk])
+                .validate()
+                .is_err()
+        );
     }
 
     #[test]
     fn jwks_uri_alone_is_allowed_without_static_keys() {
         assert!(
-            domain(Some("https://acme.example/jwks"), vec!["abc".into()], vec![])
-                .validate()
-                .is_ok()
+            domain(
+                Some("https://acme.example/jwks"),
+                vec!["abc".into()],
+                vec![]
+            )
+            .validate()
+            .is_ok()
         );
     }
 

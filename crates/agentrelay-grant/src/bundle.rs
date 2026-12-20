@@ -62,8 +62,7 @@ struct BundleDoc {
 }
 
 fn file_sha256(path: &Path) -> Result<String, String> {
-    let bytes =
-        std::fs::read(path).map_err(|e| format!("reading {}: {e}", path.display()))?;
+    let bytes = std::fs::read(path).map_err(|e| format!("reading {}: {e}", path.display()))?;
     Ok(B64.encode(Sha256::digest(&bytes)))
 }
 
@@ -110,7 +109,10 @@ pub fn sign_bundle(
             }
         })
         .collect();
-    let doc = BundleDoc { payload, signatures };
+    let doc = BundleDoc {
+        payload,
+        signatures,
+    };
     serde_json::to_string(&doc).map_err(|e| e.to_string())
 }
 
@@ -126,16 +128,19 @@ pub fn verify_bundle(
         return Err(GrantError::Malformed);
     }
     let doc: BundleDoc = serde_json::from_str(json).map_err(|_| GrantError::Malformed)?;
-    let manifest: BundleManifest =
-        serde_json::from_slice(&B64.decode(&doc.payload).map_err(|_| GrantError::Malformed)?)
-            .map_err(|_| GrantError::Malformed)?;
+    let manifest: BundleManifest = serde_json::from_slice(
+        &B64.decode(&doc.payload)
+            .map_err(|_| GrantError::Malformed)?,
+    )
+    .map_err(|_| GrantError::Malformed)?;
     if now > manifest.not_after {
         return Err(GrantError::Malformed);
     }
     let mut verified_kids = std::collections::BTreeSet::new();
     for entry in &doc.signatures {
         let header: ProtectedHeader = serde_json::from_slice(
-            &B64.decode(&entry.protected).map_err(|_| GrantError::Malformed)?,
+            &B64.decode(&entry.protected)
+                .map_err(|_| GrantError::Malformed)?,
         )
         .map_err(|_| GrantError::Malformed)?;
         if header.alg != "EdDSA" || header.typ != BUNDLE_TYP {
@@ -212,14 +217,10 @@ mod tests {
         let signer = KeyPair::generate();
         let json = sign_bundle(&[f1], "v1", i64::MAX, &[&signer]).unwrap();
         let mut doc: serde_json::Value = serde_json::from_str(&json).unwrap();
-        let mut manifest: serde_json::Value = serde_json::from_slice(
-            &B64.decode(doc["payload"].as_str().unwrap()).unwrap(),
-        )
-        .unwrap();
+        let mut manifest: serde_json::Value =
+            serde_json::from_slice(&B64.decode(doc["payload"].as_str().unwrap()).unwrap()).unwrap();
         manifest["version"] = "v2".into();
-        doc["payload"] = B64
-            .encode(serde_json::to_vec(&manifest).unwrap())
-            .into();
+        doc["payload"] = B64.encode(serde_json::to_vec(&manifest).unwrap()).into();
         assert!(verify_bundle(&doc.to_string(), &[signer.public_jwk()], 1, 0).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }

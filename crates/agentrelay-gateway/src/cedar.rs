@@ -41,7 +41,8 @@ fn entity_uid(type_name: &str, id: &str) -> EntityUid {
 
 impl CedarPdp {
     pub fn parse(policies: &str) -> Result<Self, CedarError> {
-        let policies = PolicySet::from_str(policies).map_err(|e| CedarError::Parse(e.to_string()))?;
+        let policies =
+            PolicySet::from_str(policies).map_err(|e| CedarError::Parse(e.to_string()))?;
         Ok(Self {
             policies,
             authorizer: Authorizer::new(),
@@ -69,7 +70,10 @@ impl PolicyDecisionPoint for CedarPdp {
         let mut ctx = serde_json::Map::new();
         ctx.insert("organization".into(), req.organization.as_str().into());
         ctx.insert("protocol".into(), req.context.protocol.clone().into());
-        ctx.insert("delegation_depth".into(), (req.delegation_depth() as i64).into());
+        ctx.insert(
+            "delegation_depth".into(),
+            (req.delegation_depth() as i64).into(),
+        );
         if let Some(actor) = &req.actor {
             ctx.insert("actor".into(), actor.clone().into());
         }
@@ -83,10 +87,14 @@ impl PolicyDecisionPoint for CedarPdp {
             .map_err(|e| format!("building cedar context: {e}"))?;
         let request = Request::new(principal, action, resource, context, None)
             .map_err(|e| format!("building cedar request: {e}"))?;
-        let response =
-            self.authorizer
-                .is_authorized(&request, &self.policies, &Entities::empty());
-        let reason = response.diagnostics().reason().next().map(|id| id.to_string());
+        let response = self
+            .authorizer
+            .is_authorized(&request, &self.policies, &Entities::empty());
+        let reason = response
+            .diagnostics()
+            .reason()
+            .next()
+            .map(|id| id.to_string());
         let (outcome, code) = match response.decision() {
             Decision::Allow => (Outcome::Allow, ReasonCode::PolicyAllow),
             Decision::Deny if reason.is_some() => (Outcome::Deny, ReasonCode::PolicyDeny),

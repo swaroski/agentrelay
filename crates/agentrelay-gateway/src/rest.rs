@@ -12,7 +12,11 @@ use crate::authorizer::Normalized;
 
 /// The longest matching route wins. `"METHOD /prefix/*"` matches `/prefix`
 /// and anything under it; `"METHOD /path"` matches only that exact path.
-pub fn route(routes: &BTreeMap<String, Capability>, method: &str, path: &str) -> Option<Capability> {
+pub fn route(
+    routes: &BTreeMap<String, Capability>,
+    method: &str,
+    path: &str,
+) -> Option<Capability> {
     if let Some(c) = routes.get(&format!("{method} {path}")) {
         return Some(c.clone());
     }
@@ -38,7 +42,12 @@ pub fn normalize(
     normalized(name, method, path, action)
 }
 
-pub fn normalized(name: &str, method: &str, path: &str, action: Capability) -> Result<Normalized, ReasonCode> {
+pub fn normalized(
+    name: &str,
+    method: &str,
+    path: &str,
+    action: Capability,
+) -> Result<Normalized, ReasonCode> {
     let resource = ResourcePattern::parse(&format!("http://{name}{path}"))
         .map_err(|_| ReasonCode::InvalidRequest)?;
     Ok(Normalized {
@@ -59,21 +68,33 @@ mod tests {
 
     fn routes() -> BTreeMap<String, Capability> {
         BTreeMap::from([
-            ("GET /orders/*".to_string(), Capability::parse("orders.read").unwrap()),
-            ("POST /orders".to_string(), Capability::parse("orders.create").unwrap()),
+            (
+                "GET /orders/*".to_string(),
+                Capability::parse("orders.read").unwrap(),
+            ),
+            (
+                "POST /orders".to_string(),
+                Capability::parse("orders.create").unwrap(),
+            ),
         ])
     }
 
     #[test]
     fn exact_match_wins_over_prefix() {
         let r = routes();
-        assert_eq!(route(&r, "POST", "/orders").unwrap().to_string(), "orders.create");
+        assert_eq!(
+            route(&r, "POST", "/orders").unwrap().to_string(),
+            "orders.create"
+        );
     }
 
     #[test]
     fn prefix_matches_any_suffix() {
         let r = routes();
-        assert_eq!(route(&r, "GET", "/orders/42").unwrap().to_string(), "orders.read");
+        assert_eq!(
+            route(&r, "GET", "/orders/42").unwrap().to_string(),
+            "orders.read"
+        );
     }
 
     #[test]

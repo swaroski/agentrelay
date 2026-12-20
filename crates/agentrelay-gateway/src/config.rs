@@ -221,9 +221,13 @@ impl Config {
             }
         }
         if let Some(tls) = cfg.server.tls.as_mut() {
-            for p in [Some(&mut tls.cert), Some(&mut tls.key), tls.client_ca.as_mut()]
-                .into_iter()
-                .flatten()
+            for p in [
+                Some(&mut tls.cert),
+                Some(&mut tls.key),
+                tls.client_ca.as_mut(),
+            ]
+            .into_iter()
+            .flatten()
             {
                 if p.is_relative() {
                     *p = base.join(&*p);

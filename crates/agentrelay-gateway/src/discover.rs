@@ -56,7 +56,11 @@ pub fn summarize(source: &str, card: &Value, registry: &[AgentDescriptor]) -> Di
 /// no card format: this is the only self-description a server gives before
 /// any tool call, so capability names stand in for "skills" and there's no
 /// equivalent of A2A's declared auth schemes.
-pub fn summarize_mcp(source: &str, init_result: &Value, registry: &[AgentDescriptor]) -> Discovered {
+pub fn summarize_mcp(
+    source: &str,
+    init_result: &Value,
+    registry: &[AgentDescriptor],
+) -> Discovered {
     let mut skills: Vec<String> = init_result["capabilities"]
         .as_object()
         .map(|o| o.keys().cloned().collect())

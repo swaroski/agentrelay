@@ -528,10 +528,14 @@ async fn run(cli: Cli) -> Result<()> {
         Cmd::Discover(DiscoverCmd::A2a { urls, json }) => {
             discover_a2a(&cli.config, &urls, json).await
         }
-        Cmd::Discover(DiscoverCmd::Mcp { urls, json }) => discover_mcp(&cli.config, &urls, json).await,
-        Cmd::Discover(DiscoverCmd::Kubernetes { namespace, all_namespaces, json }) => {
-            discover_kubernetes(&cli.config, namespace.as_deref(), all_namespaces, json).await
+        Cmd::Discover(DiscoverCmd::Mcp { urls, json }) => {
+            discover_mcp(&cli.config, &urls, json).await
         }
+        Cmd::Discover(DiscoverCmd::Kubernetes {
+            namespace,
+            all_namespaces,
+            json,
+        }) => discover_kubernetes(&cli.config, namespace.as_deref(), all_namespaces, json).await,
         Cmd::Bundle(c) => bundle(c),
         Cmd::Trace(TraceCmd::Inspect { id, audits, json }) => {
             trace_inspect(&cli.config, &id, audits, json)
@@ -1264,13 +1268,20 @@ fn bundle(c: BundleCmd) -> Result<()> {
             if keys.is_empty() {
                 bail!("bundle sign needs at least one --key");
             }
-            let signers = keys.iter().map(|p| read_key(p)).collect::<Result<Vec<_>>>()?;
-            let signer_refs: Vec<&dyn Signer> =
-                signers.iter().map(|k| k as &dyn Signer).collect();
+            let signers = keys
+                .iter()
+                .map(|p| read_key(p))
+                .collect::<Result<Vec<_>>>()?;
+            let signer_refs: Vec<&dyn Signer> = signers.iter().map(|k| k as &dyn Signer).collect();
             let json = sign_bundle(&files, &version, not_after, &signer_refs)
                 .map_err(anyhow::Error::msg)?;
             std::fs::write(&out, json).with_context(|| format!("writing {}", out.display()))?;
-            println!("signed {} file(s) with {} key(s) -> {}", files.len(), signers.len(), out.display());
+            println!(
+                "signed {} file(s) with {} key(s) -> {}",
+                files.len(),
+                signers.len(),
+                out.display()
+            );
             Ok(())
         }
         BundleCmd::Verify {
@@ -1317,7 +1328,11 @@ fn print_impact_report(
         println!("{}", serde_json::to_string_pretty(rep)?);
         return Ok(());
     }
-    println!("{label} IMPACT  {} vs {}\n", proposed.display(), current.display());
+    println!(
+        "{label} IMPACT  {} vs {}\n",
+        proposed.display(),
+        current.display()
+    );
     println!("  Decisions replayed:        {}", rep.decisions);
     println!(
         "  Decided before this stage: {}  ({earlier_stages}; unaffected)",
@@ -1505,7 +1520,8 @@ fn trust(config: &Path, c: TrustCmd) -> Result<()> {
                 .into_iter()
                 .map(|(_, e)| e)
                 .collect();
-            let rep = agentrelay_gateway::simulate::simulate_trust(&events, &current, &new, &policy);
+            let rep =
+                agentrelay_gateway::simulate::simulate_trust(&events, &current, &new, &policy);
             let widened = rep.widened();
             print_impact_report(
                 &rep,
@@ -1820,14 +1836,21 @@ async fn fetch_mcp_init(http: &reqwest::Client, url: &str) -> Result<Value> {
         .await?
         .error_for_status()?;
     let body = resp.bytes().await?;
-    anyhow::ensure!(body.len() <= 1 << 20, "initialize response larger than 1 MiB");
+    anyhow::ensure!(
+        body.len() <= 1 << 20,
+        "initialize response larger than 1 MiB"
+    );
     let v: Value = serde_json::from_slice(&body)?;
     v.get("result")
         .cloned()
         .ok_or_else(|| anyhow::anyhow!("no `result` in initialize response"))
 }
 
-fn print_discovered(found: &[agentrelay_gateway::discover::Discovered], json: bool, noun: &str) -> Result<()> {
+fn print_discovered(
+    found: &[agentrelay_gateway::discover::Discovered],
+    json: bool,
+    noun: &str,
+) -> Result<()> {
     if json {
         println!("{}", serde_json::to_string_pretty(found)?);
         return Ok(());
@@ -1870,9 +1893,9 @@ async fn discover_a2a(config: &Path, urls: &[String], json: bool) -> Result<()> 
     let mut found = Vec::new();
     for url in urls {
         match fetch_a2a_card(&http, url).await {
-            Ok((card_url, card)) => {
-                found.push(agentrelay_gateway::discover::summarize(&card_url, &card, &reg))
-            }
+            Ok((card_url, card)) => found.push(agentrelay_gateway::discover::summarize(
+                &card_url, &card, &reg,
+            )),
             Err(e) => eprintln!("{url}: {e:#}"),
         }
     }
@@ -1885,7 +1908,9 @@ async fn discover_mcp(config: &Path, urls: &[String], json: bool) -> Result<()> 
     let mut found = Vec::new();
     for url in urls {
         match fetch_mcp_init(&http, url).await {
-            Ok(result) => found.push(agentrelay_gateway::discover::summarize_mcp(url, &result, &reg)),
+            Ok(result) => found.push(agentrelay_gateway::discover::summarize_mcp(
+                url, &result, &reg,
+            )),
             Err(e) => eprintln!("{url}: {e:#}"),
         }
     }
@@ -1899,7 +1924,10 @@ fn kube_service_endpoint(svc: &Value) -> Option<(String, String, String, String)
     let annotations = &svc["metadata"]["annotations"];
     let kind = annotations["agentrelay.dev/discover"].as_str()?.to_owned();
     let name = svc["metadata"]["name"].as_str().unwrap_or("").to_owned();
-    let ns = svc["metadata"]["namespace"].as_str().unwrap_or("default").to_owned();
+    let ns = svc["metadata"]["namespace"]
+        .as_str()
+        .unwrap_or("default")
+        .to_owned();
     let url = match annotations["agentrelay.dev/discover-url"].as_str() {
         Some(u) => u.to_owned(),
         None => {
@@ -1933,7 +1961,9 @@ async fn discover_kubernetes(
     } else if let Some(ns) = namespace {
         cmd.args(["-n", ns]);
     }
-    let out = cmd.output().context("running kubectl (is it installed and configured?)")?;
+    let out = cmd
+        .output()
+        .context("running kubectl (is it installed and configured?)")?;
     anyhow::ensure!(
         out.status.success(),
         "kubectl get services failed: {}",
@@ -1950,16 +1980,20 @@ async fn discover_kubernetes(
         };
         match kind.as_str() {
             "a2a" => match fetch_a2a_card(&http, &url).await {
-                Ok((card_url, card)) => {
-                    found.push(agentrelay_gateway::discover::summarize(&card_url, &card, &reg))
-                }
+                Ok((card_url, card)) => found.push(agentrelay_gateway::discover::summarize(
+                    &card_url, &card, &reg,
+                )),
                 Err(e) => eprintln!("{ns}/{name} ({url}): {e:#}"),
             },
             "mcp" => match fetch_mcp_init(&http, &url).await {
-                Ok(result) => found.push(agentrelay_gateway::discover::summarize_mcp(&url, &result, &reg)),
+                Ok(result) => found.push(agentrelay_gateway::discover::summarize_mcp(
+                    &url, &result, &reg,
+                )),
                 Err(e) => eprintln!("{ns}/{name} ({url}): {e:#}"),
             },
-            other => eprintln!("{ns}/{name}: unknown agentrelay.dev/discover value {other:?} (a2a or mcp)"),
+            other => eprintln!(
+                "{ns}/{name}: unknown agentrelay.dev/discover value {other:?} (a2a or mcp)"
+            ),
         }
     }
     print_discovered(&found, json, "services")

@@ -70,7 +70,13 @@ async fn spawn_tls_server(tls_cfg: &TlsConfig) -> std::net::SocketAddr {
     addr
 }
 
-fn client_config(roots: RootCertStore, client_cert: Option<(Vec<CertificateDer<'static>>, rustls_pki_types::PrivateKeyDer<'static>)>) -> Arc<rustls::ClientConfig> {
+fn client_config(
+    roots: RootCertStore,
+    client_cert: Option<(
+        Vec<CertificateDer<'static>>,
+        rustls_pki_types::PrivateKeyDer<'static>,
+    )>,
+) -> Arc<rustls::ClientConfig> {
     #[allow(deprecated)]
     let builder = rustls::ClientConfig::builder().with_root_certificates(roots);
     let cfg = match client_cert {

@@ -675,12 +675,28 @@ forbid (
     let app = with_policy(&f._dir, "{ provider: cedar, file: policy.cedar }").await;
 
     let read = json!({"action": "inventory.read", "resource": "supplier://abc/sku/1"});
-    let (s, v, _) = send(&app, "/v1/authorize", &[&f.root], &f.procurement, &read, &[]).await;
+    let (s, v, _) = send(
+        &app,
+        "/v1/authorize",
+        &[&f.root],
+        &f.procurement,
+        &read,
+        &[],
+    )
+    .await;
     assert_eq!((s, code(&v)), (StatusCode::OK, "NX-4001"), "{v}");
 
     // No permit matches pricing.read under this policy: fail closed to DENY.
     let price = json!({"action": "pricing.read", "resource": "supplier://abc/sku/1"});
-    let (s, v, _) = send(&app, "/v1/authorize", &[&f.root], &f.procurement, &price, &[]).await;
+    let (s, v, _) = send(
+        &app,
+        "/v1/authorize",
+        &[&f.root],
+        &f.procurement,
+        &price,
+        &[],
+    )
+    .await;
     assert_eq!((s, code(&v)), (StatusCode::FORBIDDEN, "NX-4036"), "{v}");
 
     // The chain doesn't carry payments: Cedar is never asked.
@@ -746,7 +762,11 @@ async fn resolve_jwks_keeps_only_pinned_keys() {
 async fn resolve_jwks_fails_closed_on_fetch_error() {
     let mut trust = jwks_domain(Some("http://127.0.0.1:9/jwks".into()), vec!["x".into()]);
     let http = reqwest::Client::new();
-    assert!(agentrelay_gateway::resolve_jwks(&mut trust, &http).await.is_err());
+    assert!(
+        agentrelay_gateway::resolve_jwks(&mut trust, &http)
+            .await
+            .is_err()
+    );
 }
 
 /// Rebuild the fixture gateway with a different `policy:` block.
@@ -804,9 +824,11 @@ async fn http_reverse_proxy_authorizes_and_forwards_rest_calls() {
     // Mock REST upstream that echoes the path it received.
     let upstream = Router::new().route(
         "/items/{*path}",
-        axum::routing::get(|axum::extract::Path(path): axum::extract::Path<String>| async move {
-            axum::Json(json!({"path": path}))
-        }),
+        axum::routing::get(
+            |axum::extract::Path(path): axum::extract::Path<String>| async move {
+                axum::Json(json!({"path": path}))
+            },
+        ),
     );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -889,7 +911,12 @@ rules:
     let resp = app.clone().oneshot(req).await.unwrap();
     let status = resp.status();
     let bytes = to_bytes(resp.into_body(), 1 << 20).await.unwrap();
-    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
     let v: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(v["path"], "42");
 
@@ -913,5 +940,10 @@ rules:
     let resp = app.clone().oneshot(req).await.unwrap();
     let status = resp.status();
     let bytes = to_bytes(resp.into_body(), 1 << 20).await.unwrap();
-    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&bytes));
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "{}",
+        String::from_utf8_lossy(&bytes)
+    );
 }

@@ -73,7 +73,10 @@ pub async fn resolve_jwks(trust: &mut TrustStore, http: &reqwest::Client) -> any
             .await
             .with_context(|| format!("trust domain {name}: fetching jwks_uri {uri}"))?;
         if resp.status() != reqwest::StatusCode::OK {
-            anyhow::bail!("trust domain {name}: jwks_uri returned HTTP {}", resp.status());
+            anyhow::bail!(
+                "trust domain {name}: jwks_uri returned HTTP {}",
+                resp.status()
+            );
         }
         if resp
             .content_length()
@@ -175,7 +178,10 @@ pub async fn serve(cfg: Config) -> anyhow::Result<()> {
         Some(tls_cfg) => {
             let rustls_config =
                 axum_server::tls_rustls::RustlsConfig::from_config(tls::server_config(tls_cfg)?);
-            tracing::info!(mtls = tls_cfg.client_ca.is_some(), "TLS termination enabled");
+            tracing::info!(
+                mtls = tls_cfg.client_ca.is_some(),
+                "TLS termination enabled"
+            );
             let handle = axum_server::Handle::new();
             tokio::spawn({
                 let handle = handle.clone();

@@ -384,7 +384,10 @@ impl Authorizer {
         }
 
         // 4b. Rate limit: per-subject request budget before spending policy work.
-        if !self.rate_limiter.check(req.subject.as_str(), now.timestamp()) {
+        if !self
+            .rate_limiter
+            .check(req.subject.as_str(), now.timestamp())
+        {
             return (deny(&mut record, ReasonCode::RateLimited), record);
         }
 
